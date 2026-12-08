@@ -68,6 +68,7 @@ public final class HudEnginePlugin extends JavaPlugin {
         // Registered before anything can fail, so a server whose config does not compile can still
         // run /hudengine reload after fixing it instead of having to restart.
         registerCommand();
+        getServer().getPluginManager().registerEvents(new CanvasInventory(this), this);
 
         Compiled.Pack pack;
         try {
@@ -380,5 +381,63 @@ public final class HudEnginePlugin extends JavaPlugin {
             blacklist,
             section.getBoolean("look", true),
             section.getBoolean("text-only", false)));
+    }
+}
+
+/** Inventory-backed GLCanvas pages. Only the top inventory is actionable. */
+final class CanvasInventory implements org.bukkit.event.Listener {
+    private final HudEnginePlugin plugin;
+    CanvasInventory(HudEnginePlugin plugin) { this.plugin = plugin; }
+    private record Page(String id, java.util.Map<Integer,String> actions) implements org.bukkit.inventory.InventoryHolder {
+        public org.bukkit.inventory.Inventory getInventory() { return null; }
+    }
+    private void open(org.bukkit.entity.Player player, String id) {
+        if (!id.matches("[a-z0-9_-]{1,64}")) return;
+        var file = plugin.getDataFolder().toPath().resolve("ui/inventory").resolve(id + ".yml");
+        if (!java.nio.file.Files.isRegularFile(file)) { player.sendMessage("GLCanvas: page not found: " + id); return; }
+        var config = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file.toFile());
+        var actions = new java.util.HashMap<Integer,String>();
+        var section = config.getConfigurationSection("actions");
+        if (section != null) for (String key : section.getKeys(false)) {
+            try { int slot = Integer.parseInt(key); if (slot >= 0 && slot < 54) actions.put(slot, section.getString(key, "")); }
+            catch (NumberFormatException ignored) {}
+        }
+        var title = net.kyori.adventure.text.Component.text("\uE001\uE000")
+            .font(net.kyori.adventure.key.Key.key("glcanvas", "inv_" + id))
+            .color(net.kyori.adventure.text.format.NamedTextColor.WHITE)
+            .decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false);
+        player.openInventory(org.bukkit.Bukkit.createInventory(new Page(id, actions), 54, title));
+    }
+    @org.bukkit.event.EventHandler
+    public void command(org.bukkit.event.player.PlayerCommandPreprocessEvent event) {
+        String[] parts = event.getMessage().trim().split("\\s+");
+        if (!parts[0].equalsIgnoreCase("/glcanvas")) return;
+        event.setCancelled(true);
+        if (parts.length == 3 && parts[1].equalsIgnoreCase("open")) open(event.getPlayer(), parts[2]);
+        else event.getPlayer().sendMessage("/glcanvas open <page>");
+    }
+    @org.bukkit.event.EventHandler
+    public void click(org.bukkit.event.inventory.InventoryClickEvent event) {
+        if (!(event.getView().getTopInventory().getHolder() instanceof Page page)) return;
+        event.setCancelled(true);
+        if (!(event.getWhoClicked() instanceof org.bukkit.entity.Player player)) return;
+        if (event.getRawSlot() < 0 || event.getRawSlot() >= 54 || !(event.isLeftClick() || event.isRightClick())) return;
+        String action = page.actions().get(event.getRawSlot());
+        if (action == null || action.isBlank()) return;
+        org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
+            if (!player.isOnline() || player.getOpenInventory().getTopInventory().getHolder() != page) return;
+            if (action.equals("close")) player.closeInventory();
+            else if (action.startsWith("scene:")) open(player, action.substring(6));
+            else if (action.startsWith("command:")) {
+                player.closeInventory();
+                String cmd = action.substring(8).strip();
+                if (cmd.startsWith("/")) cmd = cmd.substring(1);
+                if (!cmd.isBlank() && !cmd.contains("\\n") && !cmd.contains("\\r")) player.performCommand(cmd);
+            }
+        });
+    }
+    @org.bukkit.event.EventHandler
+    public void drag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        if (event.getView().getTopInventory().getHolder() instanceof Page) event.setCancelled(true);
     }
 }
