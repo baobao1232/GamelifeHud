@@ -85,6 +85,7 @@ final class PackDelivery implements Listener {
 
     private volatile String hash = "";
     private volatile boolean ready;
+    private final java.util.Map<UUID, Integer> recoveryAttempts = new java.util.HashMap<>();
 
     private PackDelivery(Plugin plugin, PluginLogger log, Messages messages, FileConfiguration config,
                          PackHost host) {
@@ -173,6 +174,11 @@ final class PackDelivery implements Listener {
                 host.publish(packFile);
             }
             ready = true;
+            log.info("Resource pack published: " + packId() + " SHA-1=" + hash);
+            recoveryAttempts.clear();
+            for (Player player : plugin.getServer().getOnlinePlayers()) {
+                send(player);
+            }
         } catch (IOException e) {
             log.error(messages.plain("console.pack-unreadable", "error", e.getMessage()), null);
             ready = false;
@@ -182,6 +188,7 @@ final class PackDelivery implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
         if (sendOnJoin) {
+            recoveryAttempts.remove(event.getPlayer().getUniqueId());
             send(event.getPlayer());
         }
     }
@@ -215,10 +222,30 @@ final class PackDelivery implements Listener {
             request.prompt(prompt);
         }
         player.sendResourcePacks(request.build());
+        log.info("GameLifeHUD pack sent to " + player.getName() + " SHA-1=" + hash);
     }
 
     @EventHandler
     public void onStatus(PlayerResourcePackStatusEvent event) {
+        if (!packId().equals(event.getID())) {
+            return;
+        }
+        Player target = event.getPlayer();
+        log.info("GameLifeHUD pack " + target.getName() + ": " + event.getStatus());
+        if (event.getStatus() == PlayerResourcePackStatusEvent.Status.DISCARDED
+                && sendOnJoin && ready && target.isOnline()) {
+            int attempt = recoveryAttempts.merge(target.getUniqueId(), 1, Integer::sum);
+            if (attempt <= 2) {
+                plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                    if (target.isOnline() && ready) {
+                        send(target);
+                    }
+                }, 40L);
+            } else {
+                log.warn("GameLifeHUD pack repeatedly discarded for " + target.getName()
+                        + "; check other plugins for resource pack replacement.");
+            }
+        }
         if (!required) {
             return;
         }
@@ -233,6 +260,11 @@ final class PackDelivery implements Listener {
             }
             default -> { /* accepted, downloaded, loaded or discarded: nothing to do */ }
         }
+    }
+
+    @EventHandler
+    public void onQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        recoveryAttempts.remove(event.getPlayer().getUniqueId());
     }
 
     private String url() {
