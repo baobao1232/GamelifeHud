@@ -43,14 +43,14 @@ jobs:
 
       - name: Install forked shaded runtime in local Maven build cache
         run: |
-          ./mvnw --batch-mode --no-transfer-progress \
+          mvn --batch-mode --no-transfer-progress \
             org.apache.maven.plugins:maven-install-plugin:3.1.2:install-file \
             -Dfile=.external/dialog-engine/build/libs/dialog-engine-0.9.1.jar \
             -DgroupId=ai.resourcepack -DartifactId=dialog-engine-embedded \
             -Dversion=0.9.1 -Dpackaging=jar
 
       - name: Build and test
-        run: ./mvnw --batch-mode --no-transfer-progress verify
+        run: mvn --batch-mode --no-transfer-progress verify
 
       - name: Verify the plugin is still Java 21 bytecode
         run: ./.github/scripts/verify-bytecode.sh hudengine-plugin/target/GamelifeHUD-*.jar 65
@@ -112,7 +112,7 @@ jobs:
 
       - name: Install forked shaded runtime in local Maven build cache
         run: |
-          ./mvnw --batch-mode --no-transfer-progress \
+          mvn --batch-mode --no-transfer-progress \
             org.apache.maven.plugins:maven-install-plugin:3.1.2:install-file \
             -Dfile=.external/dialog-engine/build/libs/dialog-engine-0.9.1.jar \
             -DgroupId=ai.resourcepack -DartifactId=dialog-engine-embedded \
@@ -129,8 +129,8 @@ jobs:
         # Catches API a 1.21.4 server has and a current one has dropped. The floor build
         # catches the opposite.
         run: |
-          NEWEST=$(./mvnw --batch-mode --quiet --non-recursive \
+          NEWEST=$(mvn --batch-mode --quiet --non-recursive \
             help:evaluate -Dexpression=paper.newest.version -DforceStdout)
           echo "Newest Paper API: ${NEWEST}"
-          ./mvnw --batch-mode --no-transfer-progress \
+          mvn --batch-mode --no-transfer-progress \
             -Dpaper.version="${NEWEST}" -DskipTests package
