@@ -72,5 +72,5 @@ command:
   reset-other: "HUD của {player} đã được khôi phục về mặc định."
   list-compiled: "Đã biên dịch: {huds}"
   list-visible: "HUD hiển thị cho {player}: {huds}"
-  reloaded: "Đã biên dịch lại. Nếu hình ảnh, font hoặc vị trí đã thay đổi, người chơi cần vào lại server để nhận resource pack mới."
+  reloaded: "Đã biên dịch lại resource pack. Hệ thống sẽ gửi pack cho người chơi nếu phân phối pack được bật."
   reload-error: "Biên dịch thất bại. {error}"
