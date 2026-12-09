@@ -34,6 +34,28 @@ jobs:
           server-username: CENTRAL_TOKEN_USERNAME
           server-password: CENTRAL_TOKEN_PASSWORD
 
+      - name: Checkout forked Dialog Engine
+        uses: actions/checkout@v4
+        with:
+          repository: baobao1232/dialog-engine
+          ref: main
+          path: .external/dialog-engine
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build and install embedded Dialog Engine
+        run: |
+          cd .external/dialog-engine
+          chmod +x gradlew
+          ./gradlew --no-daemon shadowJar
+          cd ../..
+          ./mvnw --batch-mode --no-transfer-progress \
+            org.apache.maven.plugins:maven-install-plugin:3.1.2:install-file \
+            -Dfile=.external/dialog-engine/build/libs/dialog-engine-0.9.1.jar \
+            -DgroupId=ai.resourcepack -DartifactId=dialog-engine-embedded \
+            -Dversion=0.9.1 -Dpackaging=jar
+
       - name: Work out the version
         id: version
         run: |
@@ -68,5 +90,5 @@ jobs:
           name: HUDEngine ${{ steps.version.outputs.value }}
           generate_release_notes: true
           files: |
-            hudengine-plugin/target/HUDEngine-*.jar
+            hudengine-plugin/target/GamelifeHUD-*.jar
             hudengine-cli/target/hudengine-cli.jar
