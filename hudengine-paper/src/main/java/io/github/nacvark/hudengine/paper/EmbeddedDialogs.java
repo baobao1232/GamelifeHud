@@ -67,6 +67,7 @@ final class EmbeddedDialogs implements Listener {
             }
             // Engine.load disables independent DialogEngine pack delivery when
             // hosted by GamelifeHUD. The drawn assets go in HUDEngine.zip only.
+            installStarterDialog(owner);
             engine.load();
             EmbeddedDialogs runtime = new EmbeddedDialogs(owner, engine);
             DialogEngine.set(engine);
@@ -94,6 +95,28 @@ final class EmbeddedDialogs implements Listener {
             DialogEngine.set(null);
             return null;
         }
+    }
+
+    private static void installStarterDialog(HudEnginePlugin owner) throws IOException {
+        Path root = owner.getDataFolder().toPath().resolve("drawn").resolve("samples");
+        Path marker = owner.getDataFolder().toPath().resolve(".starter-dialog-installed");
+        if (Files.exists(marker)) return;
+        try (var list = owner.getResource("drawn/samples/files.txt")) {
+            if (list == null) throw new IOException("Bundled drawn sample manifest missing");
+            for (String line : new String(list.readAllBytes(), StandardCharsets.UTF_8).split("\\R")) {
+                String name = line.trim();
+                if (!name.startsWith("punish/")) continue;
+                Path target = root.resolve(name).normalize();
+                if (!target.startsWith(root) || Files.exists(target)) continue;
+                try (var in = owner.getResource("drawn/samples/" + name)) {
+                    if (in == null) throw new IOException("Missing bundled sample: " + name);
+                    Files.createDirectories(target.getParent());
+                    Files.copy(in, target);
+                }
+            }
+        }
+        Files.writeString(marker, "samples:punish");
+        owner.getLogger().info("Installed starter drawn dialog: samples:punish");
     }
 
     boolean open(Player player, String page) {
