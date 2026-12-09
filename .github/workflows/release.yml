@@ -50,7 +50,7 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon shadowJar
           cd ../..
-          ./mvnw --batch-mode --no-transfer-progress \
+          mvn --batch-mode --no-transfer-progress \
             org.apache.maven.plugins:maven-install-plugin:3.1.2:install-file \
             -Dfile=.external/dialog-engine/build/libs/dialog-engine-0.9.1.jar \
             -DgroupId=ai.resourcepack -DartifactId=dialog-engine-embedded \
@@ -69,16 +69,16 @@ jobs:
 
       - name: Stamp the version
         # The tag sets the version; nothing is committed back.
-        run: ./mvnw --batch-mode --no-transfer-progress versions:set
+        run: mvn --batch-mode --no-transfer-progress versions:set
           -DnewVersion=${{ steps.version.outputs.value }} -DgenerateBackupPoms=false
 
       - name: Build, test and sign
-        run: ./mvnw --batch-mode --no-transfer-progress -Prelease verify
+        run: mvn --batch-mode --no-transfer-progress -Prelease verify
         env:
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
 
       - name: Publish the API to Maven Central
-        run: ./mvnw --batch-mode --no-transfer-progress -Prelease deploy -DskipTests
+        run: mvn --batch-mode --no-transfer-progress -Prelease deploy -DskipTests
         env:
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
           CENTRAL_TOKEN_USERNAME: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
