@@ -384,7 +384,7 @@ public final class HudEnginePlugin extends JavaPlugin {
     }
 }
 
-/** Opens Studio-exported datapack dialogs using the Paper 1.21.8 API. */
+/** Opens Studio-exported vanilla datapack dialogs without version-specific Paper registry APIs. */
 final class CanvasDialog implements org.bukkit.event.Listener {
     @org.bukkit.event.EventHandler(ignoreCancelled = true)
     public void command(org.bukkit.event.player.PlayerCommandPreprocessEvent event) {
@@ -392,21 +392,11 @@ final class CanvasDialog implements org.bukkit.event.Listener {
         if (!parts[0].equalsIgnoreCase("/glcanvas")) return;
         event.setCancelled(true);
         var player = event.getPlayer();
-        if (parts.length == 2 && parts[1].equalsIgnoreCase("close")) {
-            player.closeDialog();
-            return;
-        }
         if (parts.length != 3 || !parts[1].equalsIgnoreCase("open") || !parts[2].matches("[a-z0-9_-]{1,64}")) {
-            player.sendMessage("/glcanvas open <page> | /glcanvas close");
+            player.sendMessage("/glcanvas open <page>");
             return;
         }
-        var registry = io.papermc.paper.registry.RegistryAccess.registryAccess()
-            .getRegistry(io.papermc.paper.registry.RegistryKey.DIALOG);
-        var dialog = registry.get(net.kyori.adventure.key.Key.key("glcanvas", parts[2]));
-        if (dialog == null) {
-            player.sendMessage("GLCanvas: dialog not found: " + parts[2]);
-            return;
-        }
-        player.showDialog(dialog);
+        org.bukkit.Bukkit.dispatchCommand(org.bukkit.Bukkit.getConsoleSender(),
+            "minecraft:dialog show " + player.getUniqueId() + " glcanvas:" + parts[2]);
     }
 }
