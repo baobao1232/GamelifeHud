@@ -119,11 +119,6 @@ final class EmbeddedDialogs implements Listener {
         owner.getLogger().info("Installed starter drawn dialog: samples:punish");
     }
 
-    boolean open(Player player, String page) {
-        String id = "glcanvas:" + page;
-        return engine.canOpen(player, id) && engine.open(player, id, Map.of());
-    }
-
     void close(Player player) {
         engine.close(player);
     }
