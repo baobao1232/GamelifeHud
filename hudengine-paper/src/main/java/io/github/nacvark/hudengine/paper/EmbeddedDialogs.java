@@ -51,6 +51,13 @@ final class EmbeddedDialogs implements Listener {
 
     static EmbeddedDialogs start(HudEnginePlugin owner) {
         try {
+            // The upstream DialogEnginePlugin initializes this shared Drawn
+            // runtime before constructing Engine. Our embedded entry point
+            // must do the same, otherwise glyph/item rendering is incomplete.
+            ai.resourcepack.dialogs.libs.dialogruntime.DialogHost.configure(
+                    owner.getLogger(), "",
+                    ai.resourcepack.dialogs.core.drawn.DrawnRuntime::headsSupported,
+                    () -> org.bukkit.attribute.Attribute.MAX_HEALTH);
             Engine engine = new Engine(owner);
             String clicks = engine.listenForClicks();
             if (clicks == null) {
@@ -206,6 +213,13 @@ final class EmbeddedDialogs implements Listener {
             return base.toString().getBytes(StandardCharsets.UTF_8);
         } catch (RuntimeException invalid) {
             throw new IOException("Cannot merge HUD/Dialog pack metadata", invalid);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void preLogin(org.bukkit.event.player.AsyncPlayerPreLoginEvent event) {
+        if (event.getLoginResult() == org.bukkit.event.player.AsyncPlayerPreLoginEvent.Result.ALLOWED) {
+            engine.quick.prepare(event.getUniqueId(), event.getName());
         }
     }
 
