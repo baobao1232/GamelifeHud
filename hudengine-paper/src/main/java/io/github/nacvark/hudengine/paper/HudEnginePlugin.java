@@ -71,7 +71,6 @@ public final class HudEnginePlugin extends JavaPlugin {
         registerCommand();
         // Dialog runtime from the forked source lives in this JAR, not another plugin.
         embeddedDialogs = EmbeddedDialogs.start(this);
-        getServer().getPluginManager().registerEvents(new CanvasDialog(this), this);
 
         Compiled.Pack pack;
         try {
@@ -399,35 +398,5 @@ public final class HudEnginePlugin extends JavaPlugin {
             blacklist,
             section.getBoolean("look", true),
             section.getBoolean("text-only", false)));
-    }
-}
-
-/** GLCanvas opens the built-in Drawn Dialog runtime (no external plugin). */
-final class CanvasDialog implements org.bukkit.event.Listener {
-    private final HudEnginePlugin owner;
-    CanvasDialog(HudEnginePlugin owner) { this.owner = owner; }
-
-    @org.bukkit.event.EventHandler(ignoreCancelled = true)
-    public void command(org.bukkit.event.player.PlayerCommandPreprocessEvent event) {
-        String[] parts = event.getMessage().trim().split("\\s+");
-        if (!parts[0].equalsIgnoreCase("/glcanvas")) return;
-        event.setCancelled(true);
-        var player = event.getPlayer();
-        boolean close = parts.length == 2 && parts[1].equalsIgnoreCase("close");
-        if (!close && (parts.length != 3 || !parts[1].equalsIgnoreCase("open")
-                || !parts[2].matches("[a-z0-9_-]{1,64}"))) {
-            player.sendMessage("/glcanvas open <page> | /glcanvas close");
-            return;
-        }
-        EmbeddedDialogs runtime = owner.embeddedDialogs();
-        if (runtime == null) {
-            player.sendMessage("GLCanvas: built-in Dialog runtime is not available. Check console.");
-            return;
-        }
-        if (close) {
-            runtime.close(player);
-        } else if (!runtime.open(player, parts[2])) {
-            player.sendMessage("GLCanvas: unknown dialog or permission denied: glcanvas:" + parts[2]);
-        }
     }
 }
