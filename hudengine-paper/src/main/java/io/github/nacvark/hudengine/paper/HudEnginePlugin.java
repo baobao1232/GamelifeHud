@@ -384,7 +384,7 @@ public final class HudEnginePlugin extends JavaPlugin {
     }
 }
 
-/** Opens Studio-exported vanilla datapack dialogs without version-specific Paper registry APIs. */
+/** Bridge to resourcepack-ai DialogEngine; no inventory or vanilla command fallback. */
 final class CanvasDialog implements org.bukkit.event.Listener {
     @org.bukkit.event.EventHandler(ignoreCancelled = true)
     public void command(org.bukkit.event.player.PlayerCommandPreprocessEvent event) {
@@ -392,11 +392,37 @@ final class CanvasDialog implements org.bukkit.event.Listener {
         if (!parts[0].equalsIgnoreCase("/glcanvas")) return;
         event.setCancelled(true);
         var player = event.getPlayer();
-        if (parts.length != 3 || !parts[1].equalsIgnoreCase("open") || !parts[2].matches("[a-z0-9_-]{1,64}")) {
-            player.sendMessage("/glcanvas open <page>");
+        boolean close = parts.length == 2 && parts[1].equalsIgnoreCase("close");
+        if (!close && (parts.length != 3 || !parts[1].equalsIgnoreCase("open") || !parts[2].matches("[a-z0-9_-]{1,64}"))) {
+            player.sendMessage("/glcanvas open <page> | /glcanvas close");
             return;
         }
-        org.bukkit.Bukkit.dispatchCommand(org.bukkit.Bukkit.getConsoleSender(),
-            "minecraft:dialog show " + player.getName() + " glcanvas:" + parts[2]);
+        var engine = org.bukkit.Bukkit.getPluginManager().getPlugin("DialogEngine");
+        if (engine == null || !engine.isEnabled()) {
+            player.sendMessage("GLCanvas: DialogEngine plugin is required.");
+            return;
+        }
+        try {
+            var loader = engine.getClass().getClassLoader();
+            var entry = Class.forName("ai.resourcepack.dialogs.api.DialogEngine", true, loader);
+            var apiType = Class.forName("ai.resourcepack.dialogs.api.DialogEngineAPI", true, loader);
+            Object api = entry.getMethod("api").invoke(null);
+            if (close) {
+                apiType.getMethod("close", org.bukkit.entity.Player.class).invoke(api, player);
+                return;
+            }
+            String id = "glcanvas:" + parts[2];
+            if (!Boolean.TRUE.equals(apiType.getMethod("canOpen", org.bukkit.entity.Player.class, String.class).invoke(api, player, id))) {
+                player.sendMessage("GLCanvas: dialog unavailable or permission denied: " + id);
+                return;
+            }
+            if (!Boolean.TRUE.equals(apiType.getMethod("open", org.bukkit.entity.Player.class, String.class, java.util.Map.class)
+                    .invoke(api, player, id, java.util.Map.of()))) {
+                player.sendMessage("GLCanvas: could not open " + id);
+            }
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            engine.getLogger().log(java.util.logging.Level.WARNING, "GLCanvas DialogEngine bridge failed", ex);
+            player.sendMessage("GLCanvas: DialogEngine API error; see console.");
+        }
     }
 }
