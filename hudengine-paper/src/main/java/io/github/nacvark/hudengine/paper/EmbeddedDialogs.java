@@ -61,7 +61,7 @@ final class EmbeddedDialogs implements Listener {
             Engine engine = new Engine(owner);
             String clicks = engine.listenForClicks();
             if (clicks == null) {
-                owner.getLogger().severe("Embedded Dialog Engine needs Minecraft 1.21.7 or later.");
+                owner.getLogger().severe("Dialog Engine yêu cầu Minecraft 1.21.7 trở lên.");
                 engine.shutdown();
                 return null;
             }
@@ -91,7 +91,7 @@ final class EmbeddedDialogs implements Listener {
                     + "); no external DialogEngine.jar, one GamelifeHUD pack.");
             return runtime;
         } catch (Exception | LinkageError ex) {
-            owner.getLogger().log(java.util.logging.Level.SEVERE, "Cannot start embedded Dialog Engine", ex);
+            owner.getLogger().log(java.util.logging.Level.SEVERE, "Không thể khởi động Dialog Engine tích hợp", ex);
             DialogEngine.set(null);
             return null;
         }
@@ -100,6 +100,14 @@ final class EmbeddedDialogs implements Listener {
     private static void installStarterDialog(HudEnginePlugin owner) throws IOException {
         Path root = owner.getDataFolder().toPath().resolve("drawn").resolve("samples");
         Path marker = owner.getDataFolder().toPath().resolve(".starter-dialog-installed");
+        Path picker = owner.getDataFolder().toPath().resolve("dialogs/samples/drawn.yml");
+        if (!Files.exists(picker)) {
+            Files.createDirectories(picker.getParent());
+            try (var in = owner.getResource("dialogs/samples/drawn.yml")) {
+                if (in == null) throw new IOException("Thiếu Dialog chọn người chơi mẫu");
+                Files.copy(in, picker);
+            }
+        }
         if (Files.exists(marker)) return;
         try (var list = owner.getResource("drawn/samples/files.txt")) {
             if (list == null) throw new IOException("Bundled drawn sample manifest missing");
@@ -116,7 +124,7 @@ final class EmbeddedDialogs implements Listener {
             }
         }
         Files.writeString(marker, "samples:punish");
-        owner.getLogger().info("Installed starter drawn dialog: samples:punish");
+        owner.getLogger().info("Đã cài Dialog mẫu: samples:punish");
     }
 
     void close(Player player) {
@@ -159,7 +167,7 @@ final class EmbeddedDialogs implements Listener {
                     // Preserve the original until it can be merged explicitly;
                     // report it rather than silently replacing the HUD asset.
                     conflicts++;
-                    owner.getLogger().warning("Drawn dialog pack collision (HUD asset kept): " + path);
+                    owner.getLogger().warning("Trùng tài nguyên Dialog (giữ tài nguyên HUD): " + path);
                 }
             }
         }
