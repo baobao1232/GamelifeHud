@@ -43,6 +43,7 @@ public final class HudEnginePlugin extends JavaPlugin {
     private SkinFaces skins;
     private HudService service;
     private PackDelivery delivery;
+    private EmbeddedDialogs embeddedDialogs;
     private MobBarService mobBarService;
     private HudPackCompiler.MobBars lastMobBars;
     /** Where the last successful compile wrote the pack, so delivery can pick it up after a reload. */
@@ -68,7 +69,9 @@ public final class HudEnginePlugin extends JavaPlugin {
         // Registered before anything can fail, so a server whose config does not compile can still
         // run /hudengine reload after fixing it instead of having to restart.
         registerCommand();
-        getServer().getPluginManager().registerEvents(new CanvasDialog(), this);
+        // Dialog runtime from the forked source lives in this JAR, not another plugin.
+        embeddedDialogs = EmbeddedDialogs.start(this);
+        getServer().getPluginManager().registerEvents(new CanvasDialog(this), this);
 
         Compiled.Pack pack;
         try {
@@ -142,6 +145,7 @@ public final class HudEnginePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (embeddedDialogs != null) embeddedDialogs.stop();
         if (delivery != null) {
             delivery.stop();
         }
@@ -155,6 +159,8 @@ public final class HudEnginePlugin extends JavaPlugin {
             mobBarService.stop();
         }
     }
+
+    EmbeddedDialogs embeddedDialogs() { return embeddedDialogs; }
 
     /* ---------------- accessors ---------------- */
 
@@ -190,6 +196,7 @@ public final class HudEnginePlugin extends JavaPlugin {
             applyCompassSettings();
         }
         try {
+            if (embeddedDialogs != null) embeddedDialogs.reload();
             Compiled.Pack pack = compile();
             if (service == null) {
                 // The engine never started, so this reload is what brings it up.
@@ -251,6 +258,10 @@ public final class HudEnginePlugin extends JavaPlugin {
                 options,
                 null,
                 log));
+
+        // The server sends ONE pack: fold the internal Drawn Dialog resources
+        // into the HUD zip before its atomic publish.
+        if (embeddedDialogs != null) embeddedDialogs.mergeInto(staging);
 
         // Move into place only once the file is complete, so a web server can never hand a client
         // a half-written pack.
@@ -384,8 +395,11 @@ public final class HudEnginePlugin extends JavaPlugin {
     }
 }
 
-/** Bridge to resourcepack-ai DialogEngine; no inventory or vanilla command fallback. */
+/** GLCanvas opens the built-in Drawn Dialog runtime (no external plugin). */
 final class CanvasDialog implements org.bukkit.event.Listener {
+    private final HudEnginePlugin owner;
+    CanvasDialog(HudEnginePlugin owner) { this.owner = owner; }
+
     @org.bukkit.event.EventHandler(ignoreCancelled = true)
     public void command(org.bukkit.event.player.PlayerCommandPreprocessEvent event) {
         String[] parts = event.getMessage().trim().split("\\s+");
@@ -393,36 +407,20 @@ final class CanvasDialog implements org.bukkit.event.Listener {
         event.setCancelled(true);
         var player = event.getPlayer();
         boolean close = parts.length == 2 && parts[1].equalsIgnoreCase("close");
-        if (!close && (parts.length != 3 || !parts[1].equalsIgnoreCase("open") || !parts[2].matches("[a-z0-9_-]{1,64}"))) {
+        if (!close && (parts.length != 3 || !parts[1].equalsIgnoreCase("open")
+                || !parts[2].matches("[a-z0-9_-]{1,64}"))) {
             player.sendMessage("/glcanvas open <page> | /glcanvas close");
             return;
         }
-        var engine = org.bukkit.Bukkit.getPluginManager().getPlugin("DialogEngine");
-        if (engine == null || !engine.isEnabled()) {
-            player.sendMessage("GLCanvas: DialogEngine plugin is required.");
+        EmbeddedDialogs runtime = owner.embeddedDialogs();
+        if (runtime == null) {
+            player.sendMessage("GLCanvas: built-in Dialog runtime is not available. Check console.");
             return;
         }
-        try {
-            var loader = engine.getClass().getClassLoader();
-            var entry = Class.forName("ai.resourcepack.dialogs.api.DialogEngine", true, loader);
-            var apiType = Class.forName("ai.resourcepack.dialogs.api.DialogEngineAPI", true, loader);
-            Object api = entry.getMethod("api").invoke(null);
-            if (close) {
-                apiType.getMethod("close", org.bukkit.entity.Player.class).invoke(api, player);
-                return;
-            }
-            String id = "glcanvas:" + parts[2];
-            if (!Boolean.TRUE.equals(apiType.getMethod("canOpen", org.bukkit.entity.Player.class, String.class).invoke(api, player, id))) {
-                player.sendMessage("GLCanvas: dialog unavailable or permission denied: " + id);
-                return;
-            }
-            if (!Boolean.TRUE.equals(apiType.getMethod("open", org.bukkit.entity.Player.class, String.class, java.util.Map.class)
-                    .invoke(api, player, id, java.util.Map.of()))) {
-                player.sendMessage("GLCanvas: could not open " + id);
-            }
-        } catch (ReflectiveOperationException | RuntimeException ex) {
-            engine.getLogger().log(java.util.logging.Level.WARNING, "GLCanvas DialogEngine bridge failed", ex);
-            player.sendMessage("GLCanvas: DialogEngine API error; see console.");
+        if (close) {
+            runtime.close(player);
+        } else if (!runtime.open(player, parts[2])) {
+            player.sendMessage("GLCanvas: unknown dialog or permission denied: glcanvas:" + parts[2]);
         }
     }
 }
