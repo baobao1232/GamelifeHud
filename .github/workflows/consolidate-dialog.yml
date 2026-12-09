@@ -1,0 +1,36 @@
+name: Consolidate Dialog source
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/consolidate-dialog.yml'
+permissions:
+  contents: write
+jobs:
+  consolidate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Import complete pinned source
+        run: |
+          test ! -e hudengine-dialog
+          git fetch https://github.com/baobao1232/dialog-engine.git b58ab86c5942094a5c03df1aab013a513d44f699
+          git read-tree --prefix=hudengine-dialog/ -u FETCH_HEAD
+      - name: Configure Maven reactor
+        run: |
+          python3 .github/scripts/consolidate-dialog.py
+      - name: Build and test
+        run: mvn --batch-mode --no-transfer-progress clean verify
+      - name: Commit verified source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add hudengine-dialog pom.xml hudengine-paper/pom.xml hudengine-plugin/pom.xml BUILD_GAMELIFEHUD.bat .github/workflows/build.yml .github/workflows/release.yml
+          git commit -m "Consolidate complete Dialog Engine source into GameLifeHUD reactor"
+          git push origin HEAD:refs/heads/dialog-consolidated
