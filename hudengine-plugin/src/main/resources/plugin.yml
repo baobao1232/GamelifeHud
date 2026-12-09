@@ -7,15 +7,47 @@ description: Hệ thống HUD phía máy chủ, biên dịch cấu hình thành 
 website: https://github.com/Nacvark/HUDEngine
 folia-supported: true
 
-softdepend: [PlaceholderAPI, DialogEngine]
+softdepend: [PlaceholderAPI]
 
 commands:
+  dialogengine:
+    description: Quản lý Drawn Dialog nội bộ (/de).
+    usage: /de <list|open|info|edit|pack|reload>
+    aliases: [de, dialogs]
+  dialogclick:
+    description: Secure callback for built-in drawn Dialog buttons.
+    usage: /dialogclick
   hudengine:
     description: Quản lý HUD của người chơi
     usage: /hudengine toggle [player] | show <hud> [player] | hide <hud> [player] | reset [player] | list [player] | reload
     aliases: [hud]
 
 permissions:
+  dialogengine.admin:
+    description: Quản lý tất cả Dialog trong GamelifeHUD
+    default: op
+    children:
+      dialogengine.list: true
+      dialogengine.open: true
+      dialogengine.open.others: true
+      dialogengine.info: true
+      dialogengine.edit: true
+      dialogengine.pack: true
+      dialogengine.reload: true
+  dialogengine.list:
+    default: op
+  dialogengine.open:
+    default: op
+  dialogengine.open.others:
+    default: op
+  dialogengine.info:
+    default: op
+  dialogengine.edit:
+    default: op
+  dialogengine.pack:
+    default: op
+  dialogengine.reload:
+    default: op
   hudengine.*:
     description: Toàn bộ quyền của GamelifeHUD
     default: op
