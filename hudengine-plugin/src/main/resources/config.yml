@@ -19,11 +19,11 @@
 
 enabled: true
 
-# Ngôn ngữ cho thông báo trong console và trong game: en hoặc ru.
+# Ngôn ngữ cho thông báo trong console và trong game: vi, en hoặc ru.
 # Để thay đổi từng dòng riêng lẻ, sao chép messages/<ngôn ngữ>.yml
 # từ bên trong file JAR của plugin thành messages.yml trong thư mục này
 # rồi chỉ chỉnh những dòng bạn muốn thay đổi.
-language: en
+language: vi
 
 # Tạo HUD mẫu vào thư mục này nếu chưa có HUD nào.
 #
