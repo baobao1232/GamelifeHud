@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - '.github/workflows/consolidate-dialog.yml'
+      - '.github/scripts/consolidate-dialog.py'
 permissions:
   contents: write
 jobs:
