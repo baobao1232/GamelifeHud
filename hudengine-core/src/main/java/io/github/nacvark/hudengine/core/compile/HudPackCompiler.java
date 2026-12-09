@@ -191,22 +191,6 @@ public final class HudPackCompiler {
 
         writeSpaceFonts(pack);
         writePackFiles(pack, request, options, states);
-        // GLCanvas artwork is namespaced separately from the HUD and shares its delivery.
-        Path uiAssets = request.configFolder().resolve("ui").resolve("pack").resolve("assets").resolve("glcanvas");
-        if (Files.isDirectory(uiAssets)) {
-            try (var paths = Files.walk(uiAssets)) {
-                for (Path file : paths.filter(p -> Files.isRegularFile(p, java.nio.file.LinkOption.NOFOLLOW_LINKS)).sorted().toList()) {
-                    String relative = uiAssets.relativize(file).toString().replace('\\', '/');
-                    if (!relative.matches("(font/[a-z0-9_-]+\\.json|textures/ui/[a-z0-9_-]+\\.png)")) {
-                        continue;
-                    }
-                    if (options.namespace().equals("glcanvas")) {
-                        throw new IOException("GLCanvas requires a separate HUD namespace");
-                    }
-                    pack.addFile("assets/glcanvas/" + relative, Files.readAllBytes(file));
-                }
-            }
-        }
         pack.write(request.outDir(), request.outZip());
 
         Compiled.Pack compiled = new Compiled.Pack(
