@@ -32,6 +32,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add hudengine-dialog pom.xml hudengine-paper/pom.xml hudengine-plugin/pom.xml BUILD_GAMELIFEHUD.bat .github/workflows/build.yml .github/workflows/release.yml
+          git restore .github/workflows/build.yml .github/workflows/release.yml
+          git add hudengine-dialog pom.xml hudengine-paper/pom.xml hudengine-plugin/pom.xml BUILD_GAMELIFEHUD.bat
           git commit -m "Consolidate complete Dialog Engine source into GameLifeHUD reactor"
-          git push origin HEAD:refs/heads/dialog-consolidated
+          git push origin HEAD:refs/heads/main
