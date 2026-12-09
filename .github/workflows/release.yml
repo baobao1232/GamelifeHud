@@ -35,6 +35,7 @@ jobs:
           server-password: CENTRAL_TOKEN_PASSWORD
 
       - name: Checkout forked Dialog Engine
+        if: ${{ hashFiles('hudengine-dialog/pom.xml') == '' }}
         uses: actions/checkout@v4
         with:
           repository: baobao1232/dialog-engine
@@ -42,9 +43,11 @@ jobs:
           path: .external/dialog-engine
 
       - name: Set up Gradle
+        if: ${{ hashFiles('hudengine-dialog/pom.xml') == '' }}
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build and install embedded Dialog Engine
+        if: ${{ hashFiles('hudengine-dialog/pom.xml') == '' }}
         run: |
           cd .external/dialog-engine
           chmod +x gradlew
