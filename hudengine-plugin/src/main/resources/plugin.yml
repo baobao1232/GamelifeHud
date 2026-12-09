@@ -7,7 +7,7 @@ description: Hệ thống HUD phía máy chủ, biên dịch cấu hình thành 
 website: https://github.com/Nacvark/HUDEngine
 folia-supported: true
 
-softdepend: [PlaceholderAPI]
+softdepend: [PlaceholderAPI, DialogEngine]
 
 commands:
   hudengine:
