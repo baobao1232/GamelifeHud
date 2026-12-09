@@ -15,6 +15,19 @@
     <description>Paper and Folia platform layer: boss bar runtime, skins, commands, config binding.</description>
 
     <dependencies>
+        <!-- Built from baobao1232/dialog-engine and embedded in the final HUD jar. -->
+        <dependency>
+            <groupId>ai.resourcepack</groupId>
+            <artifactId>dialog-engine-embedded</artifactId>
+            <version>0.9.1</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.google.code.gson</groupId>
+            <artifactId>gson</artifactId>
+            <version>2.11.0</version>
+            <scope>provided</scope>
+        </dependency>
         <dependency>
             <groupId>io.github.nacvark</groupId>
             <artifactId>hudengine-api</artifactId>
