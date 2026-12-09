@@ -1,0 +1,111 @@
+plugins {
+    id 'java'
+    id 'com.gradleup.shadow' version '8.3.5'
+}
+
+group = 'ai.resourcepack'
+version = '0.9.1'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+    withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 21
+    options.encoding = 'UTF-8'
+}
+
+repositories {
+    mavenCentral()
+    // spigot-api: the one API both servers have. Paper keeps Spigot's API, so
+    // compiling against it is what makes one jar run on both.
+    maven { url = 'https://hub.spigotmc.org/nexus/content/repositories/snapshots/' }
+    // PlaceholderAPI, for the %dialogengine_...% expansion. Its own repository.
+    maven { url = 'https://repo.extendedclip.com/releases/' }
+    // ai.resourcepack:common, our own shared plugin library. Exclusive: the
+    // ai.resourcepack group is looked for here and nowhere else, so a
+    // look-alike published to Central or any repository above cannot stand in
+    // for it. (A checkout with ../plugin-common builds it from source instead;
+    // see settings.gradle.)
+    exclusiveContent {
+        forRepository {
+            maven { url = 'https://repo.resourcepack.ai' }
+        }
+        filter {
+            includeGroup 'ai.resourcepack'
+        }
+    }
+}
+
+dependencies {
+    compileOnly 'org.spigotmc:spigot-api:1.21.8-R0.1-SNAPSHOT'
+    // PlaceholderAPI: compileOnly, and only PapiExpansion names it, so a
+    // server without it loads this plugin as before.
+    compileOnly 'me.clip:placeholderapi:2.11.6'
+
+    // MiniMessage and Adventure, shaded and relocated: Spigot has neither, and
+    // Paper's own copy is left alone (ours never meets it). Gson is the
+    // server's on both, so it is not shaded.
+    implementation('net.kyori:adventure-api:4.24.0') { exclude group: 'org.jetbrains' }
+    implementation('net.kyori:adventure-text-minimessage:4.24.0') { exclude group: 'org.jetbrains' }
+    implementation('net.kyori:adventure-text-serializer-gson:4.24.0') {
+        exclude group: 'com.google.code.gson'
+        exclude group: 'org.jetbrains'
+    }
+    implementation('net.kyori:adventure-text-serializer-plain:4.24.0') { exclude group: 'org.jetbrains' }
+    implementation('net.kyori:adventure-text-serializer-legacy:4.24.0') { exclude group: 'org.jetbrains' }
+    // Adventure -> BungeeCord chat, which is what player.spigot().sendMessage
+    // and Spigot's dialog API take. Both servers ship BungeeCord chat.
+    implementation('net.kyori:adventure-text-serializer-bungeecord:4.4.1') {
+        exclude group: 'com.google.code.gson'
+        exclude group: 'net.md-5'
+        exclude group: 'org.jetbrains'
+    }
+
+    // The small library every ResourcePack AI plugin shades in (the update
+    // check, for one), relocated below so it never meets another plugin's copy.
+    implementation 'ai.resourcepack:common:0.9.1'
+
+    // Drawn dialogs (Studio's) run on the same code as RP Engine's: the
+    // placeholder pass, list rows, bars, "show when" conditions, sorted boxes,
+    // item slots and the packet route, in ai.resourcepack:dialog-runtime
+    // (Dialogs V2, 2026-11-13). It used to be copied out of a checkout of RP
+    // Engine and patched by text, with no version pinned; it is a library now,
+    // built from source beside this directory (settings.gradle).
+    implementation 'ai.resourcepack:dialog-runtime:0.3.0'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.0'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation 'org.spigotmc:spigot-api:1.21.8-R0.1-SNAPSHOT'
+}
+
+test {
+    useJUnitPlatform()
+}
+
+shadowJar {
+    archiveClassifier.set('')
+    relocate 'ai.resourcepack.common', 'ai.resourcepack.dialogs.libs.common'
+    relocate 'ai.resourcepack.dialogruntime', 'ai.resourcepack.dialogs.libs.dialogruntime'
+    relocate 'net.kyori', 'ai.resourcepack.dialogs.libs.kyori'
+}
+
+// The shaded jar is the plugin; the plain one would only be a second file in
+// build/libs with the same name.
+jar {
+    enabled = false
+}
+
+build {
+    dependsOn shadowJar
+}
+
+processResources {
+    inputs.property('version', project.version)
+    filesMatching('plugin.yml') {
+        expand(version: project.version)
+    }
+}

@@ -51,6 +51,7 @@
     <modules>
         <module>hudengine-api</module>
         <module>hudengine-core</module>
+        <module>hudengine-dialog</module>
         <module>hudengine-paper</module>
         <module>hudengine-cli</module>
         <module>hudengine-plugin</module>

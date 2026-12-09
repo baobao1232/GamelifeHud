@@ -38,6 +38,7 @@
             <groupId>ai.resourcepack</groupId>
             <artifactId>dialog-engine-embedded</artifactId>
             <version>0.9.1</version>
+            <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
         </dependency>
     </dependencies>
 
