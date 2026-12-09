@@ -205,10 +205,17 @@ public final class HudEnginePlugin extends JavaPlugin {
             }
             service.swap(pack, defaultHuds(pack));
             applyMobBars();
+            // Re-read delivery settings on reload, including recovery from a failed host startup.
             if (delivery != null) {
-                // Re-hash before anyone can be sent the new file; a stale hash makes every client
-                // re-download on every join.
+                delivery.stop();
+                delivery = null;
+            }
+            delivery = PackDelivery.create(this, log, messages, getConfig());
+            if (delivery != null) {
+                delivery.start();
                 delivery.publish(lastPack);
+            } else {
+                log.warn("Resource pack delivery is disabled or failed to start; pack was built but not sent.");
             }
             getServer().getPluginManager().callEvent(new HudsReloadedEvent(service.availableHuds()));
             return List.of(messages.prefixed("command.reloaded"));
