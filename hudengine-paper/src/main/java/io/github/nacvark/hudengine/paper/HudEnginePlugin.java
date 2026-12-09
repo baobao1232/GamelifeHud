@@ -397,6 +397,6 @@ final class CanvasDialog implements org.bukkit.event.Listener {
             return;
         }
         org.bukkit.Bukkit.dispatchCommand(org.bukkit.Bukkit.getConsoleSender(),
-            "minecraft:dialog show " + player.getUniqueId() + " glcanvas:" + parts[2]);
+            "minecraft:dialog show " + player.getName() + " glcanvas:" + parts[2]);
     }
 }
