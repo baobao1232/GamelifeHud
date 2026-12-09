@@ -32,6 +32,13 @@
             <groupId>io.papermc.paper</groupId>
             <artifactId>paper-api</artifactId>
         </dependency>
+        <!-- All Dialog Engine classes and its shaded runtime are packed into
+             GamelifeHUD.jar; the server does not install DialogEngine.jar. -->
+        <dependency>
+            <groupId>ai.resourcepack</groupId>
+            <artifactId>dialog-engine-embedded</artifactId>
+            <version>0.9.1</version>
+        </dependency>
     </dependencies>
 
     <build>
@@ -67,9 +74,22 @@
                             <artifactSet>
                                 <includes>
                                     <include>io.github.nacvark:*</include>
+                                    <include>ai.resourcepack:dialog-engine-embedded</include>
                                     <include>org.bstats:*</include>
                                 </includes>
                             </artifactSet>
+                            <!-- GameLifeHUD keeps its own plugin.yml and config.yml;
+                                 the bundled engine only contributes classes/assets. -->
+                            <filters>
+                                <filter>
+                                    <artifact>ai.resourcepack:dialog-engine-embedded</artifact>
+                                    <excludes>
+                                        <exclude>plugin.yml</exclude>
+                                        <exclude>config.yml</exclude>
+                                        <exclude>META-INF/**</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
                             <relocations>
                                 <relocation>
                                     <!-- bStats requires relocation so plugins do not fight over one
