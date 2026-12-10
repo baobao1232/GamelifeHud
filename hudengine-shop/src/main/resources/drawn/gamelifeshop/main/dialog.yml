@@ -1,88 +1,154 @@
-# Drawn Dialog Shop V1. Gõ /shop edit để chỉnh trong Studio.
-# Không dùng GLCanvas, Inventory GUI hoặc resource pack thứ hai.
 title: "Cửa hàng"
 commandPermission: gamelifeshop.use
 style: dialog
 document:
   column:
-    - text: "{shop_title}"
-      style: heading
-    - text: "Danh mục: {shop_category} | Trang {shop_page}"
-    - text: "Số dư: {shop_balance}"
-    - button: "{shop_row0}"
-      onClick:
-        action: run_command
-        value: "[gshop] select 0"
-    - button: "{shop_row1}"
-      onClick:
-        action: run_command
-        value: "[gshop] select 1"
-    - button: "{shop_row2}"
-      onClick:
-        action: run_command
-        value: "[gshop] select 2"
-    - button: "{shop_row3}"
-      onClick:
-        action: run_command
-        value: "[gshop] select 3"
-    - button: "{shop_row4}"
-      onClick:
-        action: run_command
-        value: "[gshop] select 4"
-    - button: "{shop_row5}"
-      onClick:
-        action: run_command
-        value: "[gshop] select 5"
-    - button: "◀  Nhóm trước"
-      onClick:
-        action: run_command
-        value: "[gshop] category prev"
-    - button: "Nhóm sau  ▶"
-      onClick:
-        action: run_command
-        value: "[gshop] category next"
-    - button: "◀  Trang trước"
-      onClick:
-        action: run_command
-        value: "[gshop] page prev"
-    - button: "Trang sau  ▶"
-      onClick:
-        action: run_command
-        value: "[gshop] page next"
-    - button: "x1"
-      onClick:
-        action: run_command
-        value: "[gshop] quantity 1"
-    - button: "x10"
-      onClick:
-        action: run_command
-        value: "[gshop] quantity 10"
-    - button: "x64"
-      onClick:
-        action: run_command
-        value: "[gshop] quantity 64"
-    - button: "MUA"
-      onClick:
-        action: run_command
-        value: "[gshop] buy"
-    - button: "BÁN"
-      onClick:
-        action: run_command
-        value: "[gshop] sell"
-    - button: "ĐÓNG"
-      onClick:
-        action: run_command
-        value: "[gshop] close"
-    - text: "Đang chọn: {shop_selected}"
-    - text: "Số lượng: {shop_quantity}"
-    - text: "Mua: {shop_buy} | Bán: {shop_sell}"
+    - row:
+        - text: "{shop_title}"
+          style: heading
+          w: grow
+        - text: "Số dư: {shop_balance}"
+          w: fit
+      w: grow
+      gap: 6
+    - row:
+        - column:
+            - text: "Danh mục"
+            - text: "{shop_category}"
+            - button: "Nhóm trước"
+              w: 80
+              look: light
+              onClick:
+                action: run_command
+                value: "[gshop] category prev"
+            - button: "Nhóm sau"
+              w: 80
+              look: light
+              onClick:
+                action: run_command
+                value: "[gshop] category next"
+          w: 84
+          gap: 4
+        - column:
+            - row:
+                - button: "{shop_row0}"
+                  w: 76
+                  look: light
+                  onClick:
+                    action: run_command
+                    value: "[gshop] select 0"
+                - button: "{shop_row1}"
+                  w: 76
+                  look: light
+                  onClick:
+                    action: run_command
+                    value: "[gshop] select 1"
+                - button: "{shop_row2}"
+                  w: 76
+                  look: light
+                  onClick:
+                    action: run_command
+                    value: "[gshop] select 2"
+              gap: 3
+              w: grow
+            - row:
+                - button: "{shop_row3}"
+                  w: 76
+                  look: light
+                  onClick:
+                    action: run_command
+                    value: "[gshop] select 3"
+                - button: "{shop_row4}"
+                  w: 76
+                  look: light
+                  onClick:
+                    action: run_command
+                    value: "[gshop] select 4"
+                - button: "{shop_row5}"
+                  w: 76
+                  look: light
+                  onClick:
+                    action: run_command
+                    value: "[gshop] select 5"
+              gap: 3
+              w: grow
+          w: 234
+          gap: 5
+        - column:
+            - text: "{shop_selected}"
+              style: heading
+            - text: "Mua: {shop_buy}"
+            - text: "Bán: {shop_sell}"
+            - text: "Số lượng: {shop_quantity}"
+            - row:
+                - button: "x1"
+                  w: 30
+                  look: light
+                  onClick:
+                    action: run_command
+                    value: "[gshop] quantity 1"
+                - button: "x10"
+                  w: 30
+                  look: light
+                  onClick:
+                    action: run_command
+                    value: "[gshop] quantity 10"
+                - button: "x64"
+                  w: 30
+                  look: light
+                  onClick:
+                    action: run_command
+                    value: "[gshop] quantity 64"
+              gap: 2
+            - button: "MUA"
+              w: 96
+              look: light
+              onClick:
+                action: run_command
+                value: "[gshop] buy"
+            - button: "BÁN"
+              w: 96
+              look: light
+              onClick:
+                action: run_command
+                value: "[gshop] sell"
+          w: 100
+          gap: 4
+      w: grow
+      gap: 6
+      cross: start
+    - row:
+        - button: "Trang trước"
+          w: 90
+          look: light
+          onClick:
+            action: run_command
+            value: "[gshop] page prev"
+        - text: "Trang {shop_page}"
+          w: grow
+        - button: "Trang sau"
+          w: 90
+          look: light
+          onClick:
+            action: run_command
+            value: "[gshop] page next"
+        - button: "Đóng"
+          w: 60
+          look: light
+          onClick:
+            action: run_command
+            value: "[gshop] close"
+      w: grow
+      gap: 4
     - text: "{shop_status}"
   w: fit
   h: fit
+  gap: 5
+  pad: 4
   theme:
-    face: "#252019"
-    accent: "#a88443"
-contentWidth: 360
+    face: "#e5d4ac"
+    accent: "#98774a"
+contentWidth: 440
 hideFooter: true
 canCloseWithEscape: true
 pause: false
