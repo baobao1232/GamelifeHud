@@ -2,6 +2,7 @@ package io.github.nacvark.hudengine.paper;
 
 import io.github.nacvark.hudengine.api.HudEngine;
 import com.gamelife.healthbar.HealthBarService;
+import com.gamelife.shop.ShopService;
 import com.gamelife.healthbar.HealthBarAssets;
 import io.github.nacvark.hudengine.api.event.HudsReloadedEvent;
 import io.github.nacvark.hudengine.core.compile.Encoding;
@@ -46,6 +47,7 @@ public final class HudEnginePlugin extends JavaPlugin {
     private HudService service;
     private PackDelivery delivery;
     private EmbeddedDialogs embeddedDialogs;
+    private ShopService shopService;
     private MobBarService mobBarService;
     private HealthBarService kongHealthBars;
     private HudPackCompiler.MobBars lastMobBars;
@@ -72,8 +74,16 @@ public final class HudEnginePlugin extends JavaPlugin {
         // Registered before anything can fail, so a server whose config does not compile can still
         // run /hudengine reload after fixing it instead of having to restart.
         registerCommand();
+        // Shop's built-in drawn document must exist before Dialog Engine scans drawn/.
+        try {
+            ShopService.installDrawn(this);
+        } catch (java.io.IOException ex) {
+            getLogger().log(java.util.logging.Level.SEVERE, "Không thể cài giao diện Shop mẫu", ex);
+        }
         // Dialog runtime from the forked source lives in this JAR, not another plugin.
         embeddedDialogs = EmbeddedDialogs.start(this);
+        shopService = new ShopService(this);
+        shopService.start();
 
         Compiled.Pack pack;
         try {
@@ -164,6 +174,7 @@ public final class HudEnginePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (shopService != null) shopService.stop();
         if (embeddedDialogs != null) embeddedDialogs.stop();
         if (delivery != null) {
             delivery.stop();
@@ -219,6 +230,7 @@ public final class HudEnginePlugin extends JavaPlugin {
         }
         try {
             if (embeddedDialogs != null) embeddedDialogs.reload();
+            if (shopService != null) shopService.reload();
             Compiled.Pack pack = compile();
             if (service == null) {
                 // The engine never started, so this reload is what brings it up.

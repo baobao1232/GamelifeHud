@@ -1,0 +1,531 @@
+package com.gamelife.shop;
+
+import ai.resourcepack.dialogs.api.ClickContext;
+import ai.resourcepack.dialogs.api.DialogEngine;
+import ai.resourcepack.dialogs.api.DialogEngineAPI;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.OfflinePlayer;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandExecutor;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.PluginCommand;
+import org.bukkit.command.TabCompleter;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.plugin.RegisteredServiceProvider;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
+
+/**
+ * Shop V1: server-authoritative Vanilla item trades, Vault economy and a drawn Dialog UI.
+ * One plugin, one resource pack. No inventory GUI or GLCanvas.
+ */
+public final class ShopService implements CommandExecutor, TabCompleter, Listener {
+    private static final String DIALOG = "gamelifeshop:main";
+    private static final int PAGE_SIZE = 6;
+    private static final Set<Integer> QUANTITIES = Set.of(1, 10, 64);
+    private static final String USE = "gamelifeshop.use";
+    private static final String ADMIN = "gamelifeshop.admin";
+    private final JavaPlugin plugin;
+    private final Map<UUID, Session> sessions = new ConcurrentHashMap<>();
+    private final Set<UUID> trading = ConcurrentHashMap.newKeySet();
+    private volatile Map<String, Store> stores = Map.of();
+    private DialogEngineAPI dialogs;
+
+    public ShopService(JavaPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    /**
+     * Called BEFORE the embedded Dialog Engine loads, so it sees the shop on the first boot.
+     * Never replace a server owner's edited YAML, built dialog or asset files.
+     */
+    public static void installDrawn(JavaPlugin plugin) throws IOException {
+        Path dir = plugin.getDataFolder().toPath().resolve("drawn/gamelifeshop/main");
+        Files.createDirectories(dir);
+        for (String name : List.of("dialog.yml", "dialogs.json")) {
+            Path dest = dir.resolve(name);
+            if (Files.exists(dest)) continue;
+            try (InputStream in = plugin.getResource("drawn/gamelifeshop/main/" + name)) {
+                if (in == null) throw new IOException("Thiếu resource Shop: " + name);
+                Files.copy(in, dest);
+            }
+        }
+        Path built = dir.resolve(".built");
+        if (!Files.exists(built)) {
+            try {
+                byte[] data = Files.readString(dir.resolve("dialog.yml"), StandardCharsets.UTF_8)
+                        .replace("\r\n", "\n").getBytes(StandardCharsets.UTF_8);
+                byte[] digest = MessageDigest.getInstance("SHA-256").digest(data);
+                Files.writeString(built, java.util.HexFormat.of().formatHex(digest));
+            } catch (Exception ex) {
+                throw new IOException("Không thể lập chỉ mục Dialog Shop", ex);
+            }
+        }
+    }
+
+    public void start() {
+        loadStores();
+        PluginCommand command = plugin.getCommand("shop");
+        if (command != null) {
+            command.setExecutor(this);
+            command.setTabCompleter(this);
+        }
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        if (DialogEngine.isEnabled()) {
+            dialogs = DialogEngine.api();
+            dialogs.registerPlaceholders(plugin, "shop", (viewer, context, key) -> placeholder(viewer, key));
+            dialogs.registerAction(plugin, "gshop", this::handleAction);
+            plugin.getLogger().info("Shop V1 đã khởi động: " + stores.size() + " cửa hàng, giao diện " + DIALOG + ".");
+        } else {
+            plugin.getLogger().warning("Shop V1: Dialog Engine tích hợp chưa chạy, /shop chưa thể mở giao diện.");
+        }
+    }
+
+    public void reload() {
+        loadStores();
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            Session session = sessions.get(player.getUniqueId());
+            if (session == null || dialogs == null) continue;
+            if (!stores.containsKey(session.storeId)) {
+                sessions.remove(player.getUniqueId());
+                continue;
+            }
+            if (dialogs.current(player).filter(DIALOG::equals).isPresent()) dialogs.refresh(player);
+        }
+    }
+
+    public void stop() {
+        sessions.clear();
+        trading.clear();
+        org.bukkit.event.HandlerList.unregisterAll(this);
+        if (dialogs != null) {
+            dialogs.unregister(plugin);
+            dialogs = null;
+        }
+    }
+
+    @EventHandler
+    public void quit(PlayerQuitEvent event) {
+        sessions.remove(event.getPlayer().getUniqueId());
+        trading.remove(event.getPlayer().getUniqueId());
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length > 0 && args[0].equalsIgnoreCase("reload")) {
+            if (!admin(sender)) return true;
+            reload();
+            say(sender, "Đã tải lại " + stores.size() + " cửa hàng.");
+            return true;
+        }
+        if (args.length > 0 && args[0].equalsIgnoreCase("list")) {
+            if (!sender.hasPermission(USE)) { say(sender, "Bạn không có quyền dùng cửa hàng."); return true; }
+            say(sender, "Cửa hàng: " + String.join(", ", stores.keySet()));
+            return true;
+        }
+        if (args.length > 0 && args[0].equalsIgnoreCase("edit")) {
+            if (!admin(sender)) return true;
+            if (!(sender instanceof Player player)) { say(sender, "Hãy mở trình chỉnh sửa trong game."); return true; }
+            Bukkit.dispatchCommand(player, "de edit " + DIALOG);
+            return true;
+        }
+        if (args.length > 0 && args[0].equalsIgnoreCase("create")) {
+            if (!admin(sender)) return true;
+            if (args.length < 2 || !args[1].matches("[a-z0-9_-]{1,32}")) {
+                say(sender, "Cách dùng: /shop create <id>, chỉ dùng a-z, 0-9, _ và -.");
+                return true;
+            }
+            String id = args[1].toLowerCase(Locale.ROOT);
+            Path file = plugin.getDataFolder().toPath().resolve("shops").resolve(id + ".yml");
+            if (Files.exists(file)) { say(sender, "Cửa hàng đã tồn tại."); return true; }
+            try {
+                String sample = resourceText("shops/general.yml");
+                sample = sample.replaceFirst("(?m)^id: general$", "id: " + id)
+                        .replaceFirst("(?m)^name: .*", "name: \"Cửa hàng " + id + "\"");
+                Files.createDirectories(file.getParent());
+                Files.writeString(file, sample, StandardCharsets.UTF_8);
+                loadStores();
+                say(sender, "Đã tạo shops/" + id + ".yml. Sử dụng /shop " + id + ".");
+            } catch (Exception ex) {
+                say(sender, "Không tạo được cửa hàng: " + ex.getMessage());
+            }
+            return true;
+        }
+        if (!(sender instanceof Player player)) { say(sender, "Lệnh này dành cho người chơi."); return true; }
+        if (!player.hasPermission(USE)) { say(player, "Bạn không có quyền dùng cửa hàng."); return true; }
+        if (dialogs == null) { say(player, "Dialog Engine chưa sẵn sàng."); return true; }
+        String id = args.length == 0 ? "general" : args[0].toLowerCase(Locale.ROOT);
+        open(player, id);
+        return true;
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length == 1) {
+            List<String> names = new ArrayList<>(stores.keySet());
+            names.add("list");
+            if (sender.hasPermission(ADMIN)) names.addAll(List.of("reload", "edit", "create"));
+            return names.stream().filter(s -> s.startsWith(args[0].toLowerCase(Locale.ROOT))).toList();
+        }
+        return List.of();
+    }
+
+    private boolean admin(CommandSender sender) {
+        if (sender.hasPermission(ADMIN)) return true;
+        say(sender, "Bạn không có quyền quản lý Shop.");
+        return false;
+    }
+
+    private void open(Player player, String id) {
+        Store store = stores.get(id);
+        if (store == null) { say(player, "Không tìm thấy cửa hàng: " + id); return; }
+        if (!store.permission.isBlank() && !player.hasPermission(store.permission)) {
+            say(player, "Bạn không có quyền vào cửa hàng này.");
+            return;
+        }
+        Session session = new Session(id);
+        sessions.put(player.getUniqueId(), session);
+        if (!dialogs.open(player, DIALOG)) {
+            sessions.remove(player.getUniqueId());
+            say(player, "Không mở được " + DIALOG + ". Kiểm tra /de list và /de reload.");
+        }
+    }
+
+    private void handleAction(ClickContext context, String argument) {
+        Player player = context.viewer();
+        if (!DIALOG.equals(context.dialogId()) || !player.hasPermission(USE)) return;
+        Session session = sessions.get(player.getUniqueId());
+        if (session == null) return; // A manually typed /de open cannot authorize a purchase.
+        Store store = stores.get(session.storeId);
+        if (store == null || (!store.permission.isBlank() && !player.hasPermission(store.permission))) {
+            context.close();
+            sessions.remove(player.getUniqueId());
+            return;
+        }
+        String[] parts = argument.toLowerCase(Locale.ROOT).trim().split("\\s+");
+        String op = parts.length > 0 ? parts[0] : "";
+        String value = parts.length > 1 ? parts[1] : "";
+        Category category = category(store, session);
+        if (category == null) { session.status = "Cửa hàng chưa có hàng."; context.refresh(); return; }
+        switch (op) {
+            case "category" -> {
+                session.category = Math.floorMod(session.category + ("next".equals(value) ? 1 : -1), store.categories.size());
+                session.page = 0;
+                session.selected = 0;
+                session.status = "";
+            }
+            case "page" -> {
+                int pages = Math.max(1, (category.products.size() + PAGE_SIZE - 1) / PAGE_SIZE);
+                session.page = Math.floorMod(session.page + ("next".equals(value) ? 1 : -1), pages);
+                session.selected = session.page * PAGE_SIZE;
+                session.status = "";
+            }
+            case "select" -> {
+                try {
+                    int offset = Integer.parseInt(value);
+                    int index = session.page * PAGE_SIZE + offset;
+                    if (offset >= 0 && offset < PAGE_SIZE && index < category.products.size()) {
+                        session.selected = index;
+                        session.status = "";
+                    }
+                } catch (NumberFormatException ignored) { return; }
+            }
+            case "quantity" -> {
+                try {
+                    int qty = Integer.parseInt(value);
+                    if (!QUANTITIES.contains(qty)) return;
+                    session.quantity = qty;
+                    session.status = "";
+                } catch (NumberFormatException ignored) { return; }
+            }
+            case "buy", "sell" -> {
+                if (!trading.add(player.getUniqueId())) return;
+                try { trade(player, store, session, "buy".equals(op)); }
+                finally { trading.remove(player.getUniqueId()); }
+            }
+            case "close" -> { sessions.remove(player.getUniqueId()); context.close(); return; }
+            default -> { return; }
+        }
+        context.refresh();
+    }
+
+    private void trade(Player player, Store store, Session session, boolean buying) {
+        if (!player.hasPermission(USE) || (!store.permission.isBlank() && !player.hasPermission(store.permission))) {
+            session.status = "Bạn không có quyền giao dịch.";
+            return;
+        }
+        Product product = selected(store, session);
+        if (product == null) { session.status = "Vui lòng chọn vật phẩm."; return; }
+        int qty = session.quantity;
+        double price = buying ? product.buy : product.sell;
+        double total = price * qty;
+        if (!QUANTITIES.contains(qty) || !(price > 0) || !Double.isFinite(total) || total > 1_000_000_000D) {
+            session.status = "Vật phẩm này không hỗ trợ giao dịch.";
+            return;
+        }
+        Vault vault = Vault.detect();
+        if (vault == null) { session.status = "Cần Vault và plugin Economy để mua bán."; return; }
+        PlayerInventory inv = player.getInventory();
+        ItemStack stack = new ItemStack(product.material, qty);
+        if (buying) {
+            if (!spaceFor(inv, stack, qty)) { session.status = "Túi đồ không đủ chỗ."; return; }
+            if (vault.balance(player) + 1e-7 < total) { session.status = "Bạn không đủ tiền."; return; }
+            ItemStack[] before = snapshot(inv);
+            if (!vault.withdraw(player, total)) { session.status = "Trừ tiền thất bại."; return; }
+            try {
+                Map<Integer, ItemStack> leftover = inv.addItem(stack);
+                if (!leftover.isEmpty()) {
+                    inv.setStorageContents(before);
+                    if (!vault.deposit(player, total)) plugin.getLogger().severe("SHOP: KHÔNG HOÀN TIỀN ĐƯỢC cho " + player.getName() + ": " + total);
+                    session.status = "Túi đồ không đủ chỗ. Đã hoàn tiền nếu Economy cho phép.";
+                    return;
+                }
+                session.status = "Đã mua " + qty + " " + product.name + " với " + money(total) + ".";
+            } catch (Exception ex) {
+                inv.setStorageContents(before);
+                if (!vault.deposit(player, total)) plugin.getLogger().severe("SHOP: KHÔNG HOÀN TIỀN ĐƯỢC cho " + player.getName() + ": " + total);
+                session.status = "Lỗi giao dịch mua. Kiểm tra console.";
+                plugin.getLogger().warning("Shop mua thất bại: " + ex.getMessage());
+            }
+        } else {
+            if (count(inv, stack) < qty) { session.status = "Bạn không có đủ vật phẩm thường để bán."; return; }
+            ItemStack[] before = snapshot(inv);
+            Map<Integer, ItemStack> notRemoved = inv.removeItem(stack);
+            if (!notRemoved.isEmpty()) {
+                inv.setStorageContents(before);
+                session.status = "Không thể lấy đủ vật phẩm.";
+                return;
+            }
+            if (!vault.deposit(player, total)) {
+                inv.setStorageContents(before);
+                session.status = "Cộng tiền thất bại. Đã trả lại vật phẩm.";
+                return;
+            }
+            session.status = "Đã bán " + qty + " " + product.name + " nhận " + money(total) + ".";
+        }
+    }
+
+    private static ItemStack[] snapshot(PlayerInventory inv) {
+        ItemStack[] original = inv.getStorageContents();
+        ItemStack[] copy = new ItemStack[original.length];
+        for (int i = 0; i < original.length; i++) copy[i] = original[i] == null ? null : original[i].clone();
+        return copy;
+    }
+
+    private static int count(PlayerInventory inv, ItemStack sample) {
+        int total = 0;
+        for (ItemStack stack : inv.getStorageContents()) {
+            if (stack != null && stack.isSimilar(sample)) total += stack.getAmount();
+        }
+        return total;
+    }
+
+    private static boolean spaceFor(PlayerInventory inv, ItemStack sample, int needed) {
+        for (ItemStack stack : inv.getStorageContents()) {
+            if (stack == null || stack.getType() == Material.AIR) needed -= sample.getMaxStackSize();
+            else if (stack.isSimilar(sample)) needed -= Math.max(0, stack.getMaxStackSize() - stack.getAmount());
+            if (needed <= 0) return true;
+        }
+        return false;
+    }
+
+    private String placeholder(Player player, String key) {
+        Session session = sessions.get(player.getUniqueId());
+        if (session == null) return "";
+        Store store = stores.get(session.storeId);
+        if (store == null) return "";
+        Category category = category(store, session);
+        Product current = selected(store, session);
+        if (key.startsWith("row")) {
+            try {
+                int slot = Integer.parseInt(key.substring(3));
+                if (slot < 0 || slot >= PAGE_SIZE || category == null) return "";
+                int pos = session.page * PAGE_SIZE + slot;
+                if (pos >= category.products.size()) return "—";
+                Product p = category.products.get(pos);
+                return (session.selected == pos ? "▶ " : "  ") + p.name + "  [M " + money(p.buy) + " / B " + money(p.sell) + "]";
+            } catch (NumberFormatException ignored) { return ""; }
+        }
+        return switch (key) {
+            case "title" -> store.name;
+            case "category" -> category == null ? "Trống" : category.name;
+            case "page" -> category == null ? "1/1" : (session.page + 1) + "/" + Math.max(1, (category.products.size() + PAGE_SIZE - 1) / PAGE_SIZE);
+            case "balance" -> {
+                Vault vault = Vault.detect();
+                yield vault == null ? "Chưa kết nối Vault" : money(vault.balance(player));
+            }
+            case "selected" -> current == null ? "Chưa chọn" : current.name;
+            case "buy" -> current == null || current.buy <= 0 ? "Không bán" : money(current.buy * session.quantity);
+            case "sell" -> current == null || current.sell <= 0 ? "Không thu mua" : money(current.sell * session.quantity);
+            case "quantity" -> String.valueOf(session.quantity);
+            case "status" -> session.status.isBlank() ? "Chọn món rồi bấm MUA hoặc BÁN." : session.status;
+            default -> "";
+        };
+    }
+
+    private static Category category(Store store, Session state) {
+        if (store.categories.isEmpty()) return null;
+        return store.categories.get(Math.floorMod(state.category, store.categories.size()));
+    }
+
+    private static Product selected(Store store, Session state) {
+        Category cat = category(store, state);
+        return cat != null && state.selected >= 0 && state.selected < cat.products.size() ? cat.products.get(state.selected) : null;
+    }
+
+    private void loadStores() {
+        Map<String, Store> loaded = new LinkedHashMap<>();
+        Path folder = plugin.getDataFolder().toPath().resolve("shops");
+        try {
+            Files.createDirectories(folder);
+            Path sample = folder.resolve("general.yml");
+            if (!Files.exists(sample)) Files.writeString(sample, resourceText("shops/general.yml"), StandardCharsets.UTF_8);
+            try (Stream<Path> files = Files.list(folder)) {
+                for (Path file : files.filter(p -> p.getFileName().toString().endsWith(".yml")).sorted(Comparator.naturalOrder()).toList()) {
+                    try {
+                        YamlConfiguration cfg = YamlConfiguration.loadConfiguration(file.toFile());
+                        String id = cfg.getString("id", file.getFileName().toString().replaceFirst("\\.yml$", "")).toLowerCase(Locale.ROOT);
+                        if (!id.matches("[a-z0-9_-]{1,32}") || loaded.containsKey(id)) {
+                            plugin.getLogger().warning("Shop ID sai hoặc trùng: " + file);
+                            continue;
+                        }
+                        List<Category> categories = new ArrayList<>();
+                        ConfigurationSection sections = cfg.getConfigurationSection("categories");
+                        if (sections != null) for (String catId : sections.getKeys(false)) {
+                            ConfigurationSection section = sections.getConfigurationSection(catId);
+                            if (section == null) continue;
+                            List<Product> products = new ArrayList<>();
+                            ConfigurationSection itemSection = section.getConfigurationSection("items");
+                            if (itemSection != null) for (String itemId : itemSection.getKeys(false)) {
+                                ConfigurationSection item = itemSection.getConfigurationSection(itemId);
+                                if (item == null) continue;
+                                Material material = Material.matchMaterial(item.getString("material", ""));
+                                double buy = item.getDouble("buy-price", 0), sell = item.getDouble("sell-price", 0);
+                                if (material == null || !material.isItem() || material.isAir()
+                                        || !validPrice(buy) || !validPrice(sell)) {
+                                    plugin.getLogger().warning("Bỏ qua vật phẩm Shop không hợp lệ: " + id + "/" + itemId);
+                                    continue;
+                                }
+                                products.add(new Product(material, item.getString("name", itemId), buy, sell));
+                            }
+                            categories.add(new Category(section.getString("name", catId), List.copyOf(products)));
+                        }
+                        loaded.put(id, new Store(id, cfg.getString("name", id),
+                                cfg.getString("permission", ""), List.copyOf(categories)));
+                    } catch (Exception ex) {
+                        plugin.getLogger().warning("Lỗi đọc cửa hàng " + file + ": " + ex.getMessage());
+                    }
+                }
+            }
+        } catch (IOException ex) {
+            plugin.getLogger().severe("Không thể đọc thư mục shops/: " + ex.getMessage());
+        }
+        stores = java.util.Collections.unmodifiableMap(loaded);
+    }
+
+    static boolean validPrice(double price) {
+        return price >= 0 && Double.isFinite(price) && price <= 1_000_000_000D;
+    }
+
+    private String resourceText(String path) throws IOException {
+        try (InputStream in = plugin.getResource(path)) {
+            if (in == null) throw new IOException("Resource thiếu: " + path);
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static String money(double value) {
+        return String.format(Locale.US, "%,.2f", value);
+    }
+
+    private static void say(CommandSender sender, String text) {
+        sender.sendMessage(Component.text("[Shop] " + text));
+    }
+
+    private record Product(Material material, String name, double buy, double sell) {}
+    private record Category(String name, List<Product> products) {}
+    private record Store(String id, String name, String permission, List<Category> categories) {}
+
+    private static final class Session {
+        private final String storeId;
+        private int category;
+        private int page;
+        private int selected;
+        private int quantity = 1;
+        private String status = "";
+        private Session(String storeId) { this.storeId = storeId; }
+    }
+
+    /**
+     * Dynamically discovers Vault to avoid a hard dependency on an external
+     * artifact at build time. All money operations run in the player's click context.
+     */
+    private static final class Vault {
+        private final Object economy;
+        private final Method balance;
+        private final Method withdraw;
+        private final Method deposit;
+        private final Method success;
+
+        private Vault(Object economy, Class<?> type) throws ReflectiveOperationException {
+            this.economy = economy;
+            balance = type.getMethod("getBalance", OfflinePlayer.class);
+            withdraw = type.getMethod("withdrawPlayer", OfflinePlayer.class, double.class);
+            deposit = type.getMethod("depositPlayer", OfflinePlayer.class, double.class);
+            Class<?> response = Class.forName("net.milkbowl.vault.economy.EconomyResponse");
+            success = response.getMethod("transactionSuccess");
+        }
+
+        @SuppressWarnings({"rawtypes", "unchecked"})
+        static Vault detect() {
+            try {
+                Class<?> type = Class.forName("net.milkbowl.vault.economy.Economy");
+                RegisteredServiceProvider registration = Bukkit.getServicesManager().getRegistration((Class) type);
+                return registration == null ? null : new Vault(registration.getProvider(), type);
+            } catch (ReflectiveOperationException | LinkageError ex) {
+                return null;
+            }
+        }
+
+        double balance(Player player) {
+            try { return ((Number) balance.invoke(economy, player)).doubleValue(); }
+            catch (Exception ex) { return 0D; }
+        }
+
+        boolean withdraw(Player player, double amount) { return transact(withdraw, player, amount); }
+        boolean deposit(Player player, double amount) { return transact(deposit, player, amount); }
+
+        private boolean transact(Method method, Player player, double amount) {
+            try { return Boolean.TRUE.equals(success.invoke(method.invoke(economy, player, amount))); }
+            catch (Exception ex) { return false; }
+        }
+    }
+}

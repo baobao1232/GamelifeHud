@@ -53,6 +53,7 @@
         <module>hudengine-core</module>
         <module>hudengine-dialog</module>
         <module>hudengine-healthbar</module>
+        <module>hudengine-shop</module>
         <module>hudengine-paper</module>
         <module>hudengine-cli</module>
         <module>hudengine-plugin</module>
@@ -111,6 +112,12 @@
             <dependency>
                 <groupId>io.github.nacvark</groupId>
                 <artifactId>hudengine-healthbar</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>io.github.nacvark</groupId>
+                <artifactId>hudengine-shop</artifactId>
                 <version>${project.version}</version>
             </dependency>
 

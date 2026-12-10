@@ -1,0 +1,80 @@
+# GameLifeHUD Shop V1 - vật phẩm Vanilla; giá 0 nghĩa là tắt giao dịch chiều đó.
+# Cần Vault + plugin Economy để mua/bán (vd. EssentialsX Economy).
+id: general
+name: "Cửa hàng tạp hóa"
+permission: "gamelifeshop.use"
+categories:
+  food:
+    name: "Thực phẩm"
+    items:
+      apple:
+        material: APPLE
+        name: "Táo"
+        buy-price: 10
+        sell-price: 5
+      bread:
+        material: BREAD
+        name: "Bánh mì"
+        buy-price: 20
+        sell-price: 8
+      carrot:
+        material: CARROT
+        name: "Cà rốt"
+        buy-price: 8
+        sell-price: 3
+      potato:
+        material: POTATO
+        name: "Khoai tây"
+        buy-price: 8
+        sell-price: 3
+      cooked_beef:
+        material: COOKED_BEEF
+        name: "Bít tết"
+        buy-price: 40
+        sell-price: 14
+      baked_potato:
+        material: BAKED_POTATO
+        name: "Khoai nướng"
+        buy-price: 18
+        sell-price: 7
+      cookie:
+        material: COOKIE
+        name: "Bánh quy"
+        buy-price: 12
+        sell-price: 4
+  tools:
+    name: "Dụng cụ"
+    items:
+      wood_pickaxe:
+        material: WOODEN_PICKAXE
+        name: "Cuốc gỗ"
+        buy-price: 50
+        sell-price: 8
+      stone_pickaxe:
+        material: STONE_PICKAXE
+        name: "Cuốc đá"
+        buy-price: 90
+        sell-price: 15
+      fishing_rod:
+        material: FISHING_ROD
+        name: "Cần câu"
+        buy-price: 150
+        sell-price: 30
+  materials:
+    name: "Vật liệu"
+    items:
+      oak_log:
+        material: OAK_LOG
+        name: "Gỗ sồi"
+        buy-price: 15
+        sell-price: 6
+      cobblestone:
+        material: COBBLESTONE
+        name: "Đá cuội"
+        buy-price: 10
+        sell-price: 3
+      iron_ingot:
+        material: IRON_INGOT
+        name: "Phôi sắt"
+        buy-price: 65
+        sell-price: 26

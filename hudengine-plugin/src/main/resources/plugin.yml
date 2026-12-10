@@ -7,9 +7,13 @@ description: Hệ thống HUD phía máy chủ, biên dịch cấu hình thành 
 website: https://github.com/Nacvark/HUDEngine
 folia-supported: true
 
-softdepend: [PlaceholderAPI, MythicMobs]
+softdepend: [PlaceholderAPI, MythicMobs, Vault]
 
 commands:
+  shop:
+    description: Mở và quản lý cửa hàng bằng Drawn Dialog.
+    usage: /shop [id|list|edit|create|reload]
+    permission: gamelifeshop.use
   gamelifehealthbar:
     description: Điều khiển KongHealthBar tích hợp trong GameLifeHUD.
     aliases: [ghb]
@@ -28,6 +32,12 @@ commands:
     aliases: [hud]
 
 permissions:
+  gamelifeshop.use:
+    description: Sử dụng cửa hàng GameLifeHUD.
+    default: true
+  gamelifeshop.admin:
+    description: Tạo, sửa và tải lại cửa hàng.
+    default: op
   gamelifehealthbar.admin:
     description: Reload thanh máu và resource pack GameLifeHUD.
     default: op

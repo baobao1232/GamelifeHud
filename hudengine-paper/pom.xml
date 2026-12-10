@@ -16,6 +16,7 @@
 
     <dependencies>
         <dependency><groupId>io.github.nacvark</groupId><artifactId>hudengine-healthbar</artifactId></dependency>
+        <dependency><groupId>io.github.nacvark</groupId><artifactId>hudengine-shop</artifactId></dependency>
         <!-- Built from baobao1232/dialog-engine and embedded in the final HUD jar. -->
         <dependency>
             <groupId>ai.resourcepack</groupId>
