@@ -1,6 +1,8 @@
 package io.github.nacvark.hudengine.paper;
 
 import io.github.nacvark.hudengine.api.HudEngine;
+import com.gamelife.healthbar.HealthBarService;
+import com.gamelife.healthbar.HealthBarAssets;
 import io.github.nacvark.hudengine.api.event.HudsReloadedEvent;
 import io.github.nacvark.hudengine.core.compile.Encoding;
 import io.github.nacvark.hudengine.core.compile.HudPackCompiler;
@@ -45,6 +47,7 @@ public final class HudEnginePlugin extends JavaPlugin {
     private PackDelivery delivery;
     private EmbeddedDialogs embeddedDialogs;
     private MobBarService mobBarService;
+    private HealthBarService kongHealthBars;
     private HudPackCompiler.MobBars lastMobBars;
     /** Where the last successful compile wrote the pack, so delivery can pick it up after a reload. */
     private Path lastPack;
@@ -115,6 +118,8 @@ public final class HudEnginePlugin extends JavaPlugin {
         service.start();
         mobBarService = new MobBarService(this, log);
         mobBarService.start();
+        kongHealthBars = new HealthBarService(this);
+        kongHealthBars.start();
         applyMobBars();
 
         delivery = PackDelivery.create(this, log, messages, getConfig());
@@ -140,6 +145,21 @@ public final class HudEnginePlugin extends JavaPlugin {
             registered.setExecutor(command);
             registered.setTabCompleter(command);
         }
+        var ghb = getCommand("gamelifehealthbar");
+        if (ghb != null) {
+            ghb.setExecutor((sender, cmd, label, args) -> {
+                if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
+                    if (!sender.hasPermission("gamelifehealthbar.admin")) {
+                        sender.sendMessage(Component.text("Bạn không có quyền dùng lệnh này."));
+                        return true;
+                    }
+                    reload().forEach(sender::sendMessage);
+                    return true;
+                }
+                sender.sendMessage(Component.text("Sử dụng: /ghb reload"));
+                return true;
+            });
+        }
     }
 
     @Override
@@ -156,6 +176,9 @@ public final class HudEnginePlugin extends JavaPlugin {
         }
         if (mobBarService != null) {
             mobBarService.stop();
+        }
+        if (kongHealthBars != null) {
+            kongHealthBars.stop();
         }
     }
 
@@ -203,6 +226,7 @@ public final class HudEnginePlugin extends JavaPlugin {
                 return List.of(messages.prefixed("command.reloaded"));
             }
             service.swap(pack, defaultHuds(pack));
+            if (kongHealthBars != null) kongHealthBars.reloadSettings();
             applyMobBars();
             // Re-read delivery settings on reload, including recovery from a failed host startup.
             if (delivery != null) {
@@ -268,6 +292,12 @@ public final class HudEnginePlugin extends JavaPlugin {
         // The server sends ONE pack: fold the internal Drawn Dialog resources
         // into the HUD zip before its atomic publish.
         if (embeddedDialogs != null) embeddedDialogs.mergeInto(staging);
+        if (config.getBoolean("kong-healthbar.enabled", true)) {
+            HealthBarAssets.mergeInto(staging, data,
+                    config.getInt("kong-healthbar.bar.frames", 10),
+                    config.getInt("kong-healthbar.bar.ascent", 4),
+                    getLogger());
+        }
 
         // Move into place only once the file is complete, so a web server can never hand a client
         // a half-written pack.
@@ -370,7 +400,8 @@ public final class HudEnginePlugin extends JavaPlugin {
             return;
         }
         ConfigurationSection section = getConfig().getConfigurationSection("mob-bars");
-        if (section == null || !section.getBoolean("enabled", true)) {
+        if (getConfig().getBoolean("kong-healthbar.enabled", true)
+                || section == null || !section.getBoolean("enabled", true)) {
             mobBarService.configure(null, null, null);
             return;
         }

@@ -15,6 +15,7 @@
     <description>Paper and Folia platform layer: boss bar runtime, skins, commands, config binding.</description>
 
     <dependencies>
+        <dependency><groupId>io.github.nacvark</groupId><artifactId>hudengine-healthbar</artifactId></dependency>
         <!-- Built from baobao1232/dialog-engine and embedded in the final HUD jar. -->
         <dependency>
             <groupId>ai.resourcepack</groupId>

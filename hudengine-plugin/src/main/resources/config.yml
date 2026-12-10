@@ -246,3 +246,35 @@ mob-bars:
   show-seconds: 3
   blacklist:
     - ARMOR_STAND
+
+
+# KongHealthBar tích hợp: thanh máu pixel trên đầu mob và player.
+# Bật mục này sẽ thay thế thanh mob-bars cũ để không xuất hiện hai thanh.
+# Ảnh và font được nhúng chung vào build/HUDEngine.zip, KHÔNG tạo pack riêng.
+# Để tùy biến ảnh, đặt PNG sprite nằm ngang tại healthbar/healthbar.png
+# trong thư mục plugins/GamelifeHUD. Mỗi khung cùng chiều rộng, tổng 10 khung mặc định.
+kong-healthbar:
+  enabled: true
+  mobs: true
+  players: true
+  look: true
+  show-seconds: 3
+  max-distance: 32
+  default-height-offset: 0.35
+  default-scale: 1.0
+  blacklist:
+    - ARMOR_STAND
+  bar:
+    frames: 10
+    ascent: 4
+  mythicmobs:
+    settings:
+      AncientDragon:
+        height: 4.5
+        scale: 1.5
+      GiantBoss:
+        height: 3.0
+        scale: 1.8
+      SkeletonKing:
+        height: 2.0
+        scale: 1.2

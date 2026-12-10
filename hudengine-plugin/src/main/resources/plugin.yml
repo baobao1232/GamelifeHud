@@ -7,9 +7,14 @@ description: Hệ thống HUD phía máy chủ, biên dịch cấu hình thành 
 website: https://github.com/Nacvark/HUDEngine
 folia-supported: true
 
-softdepend: [PlaceholderAPI]
+softdepend: [PlaceholderAPI, MythicMobs]
 
 commands:
+  gamelifehealthbar:
+    description: Điều khiển KongHealthBar tích hợp trong GameLifeHUD.
+    aliases: [ghb]
+    usage: /ghb reload
+    permission: gamelifehealthbar.admin
   dialogengine:
     description: Quản lý Drawn Dialog nội bộ (/de).
     usage: /de <list|open|info|edit|pack|reload>
@@ -23,6 +28,9 @@ commands:
     aliases: [hud]
 
 permissions:
+  gamelifehealthbar.admin:
+    description: Reload thanh máu và resource pack GameLifeHUD.
+    default: op
   dialogengine.admin:
     description: Quản lý tất cả Dialog trong GamelifeHUD
     default: op
