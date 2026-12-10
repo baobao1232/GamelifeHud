@@ -101,7 +101,7 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         if (DialogEngine.isEnabled()) {
             dialogs = DialogEngine.api();
-            dialogs.registerPlaceholders(plugin, "shop", (viewer, context, key) -> placeholder(viewer, key));
+            dialogs.registerPlaceholders(plugin, "shop_", (viewer, context, key) -> placeholder(viewer, key));
             dialogs.registerAction(plugin, "gshop", this::handleAction);
             plugin.getLogger().info("Shop V1 đã khởi động: " + stores.size() + " cửa hàng, giao diện " + DIALOG + ".");
         } else {
