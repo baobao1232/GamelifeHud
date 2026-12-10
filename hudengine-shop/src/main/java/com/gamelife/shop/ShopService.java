@@ -118,7 +118,7 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
                 sessions.remove(player.getUniqueId());
                 continue;
             }
-            if (dialogs.current(player).filter(DIALOG::equals).isPresent()) dialogs.refresh(player);
+            if (dialogs.current(player).filter(dialogFor(session.storeId)::equals).isPresent()) dialogs.refresh(player);
         }
     }
 
@@ -154,7 +154,8 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
         if (args.length > 0 && args[0].equalsIgnoreCase("edit")) {
             if (!admin(sender)) return true;
             if (!(sender instanceof Player player)) { say(sender, "Hãy mở trình chỉnh sửa trong game."); return true; }
-            Bukkit.dispatchCommand(player, "de edit " + DIALOG);
+            String id = args.length > 1 ? args[1] : "general";
+            Bukkit.dispatchCommand(player, "de edit " + dialogFor(id));
             return true;
         }
         if (args.length > 0 && args[0].equalsIgnoreCase("create")) {
@@ -165,14 +166,19 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
             }
             String id = args[1].toLowerCase(Locale.ROOT);
             Path file = plugin.getDataFolder().toPath().resolve("shops").resolve(id + ".yml");
-            if (Files.exists(file)) { say(sender, "Cửa hàng đã tồn tại."); return true; }
+            Path dir = plugin.getDataFolder().toPath().resolve("drawn/gamelifeshop").resolve(id);
+            if (id.equals("main") || Files.exists(file) || Files.exists(dir)) { say(sender, "Cửa hàng hoặc Dialog đã tồn tại."); return true; }
             try {
                 String sample = resourceText("shops/general.yml");
                 sample = sample.replaceFirst("(?m)^id: general$", "id: " + id)
                         .replaceFirst("(?m)^name: .*", "name: \"Cửa hàng " + id + "\"");
                 Files.createDirectories(file.getParent());
-                Files.writeString(file, sample, StandardCharsets.UTF_8);
+                Files.writeString(file, sample, StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE_NEW);
+                Files.createDirectory(dir);
+                Files.writeString(dir.resolve("dialog.yml"), resourceText("drawn/gamelifeshop/main/dialog.yml"), StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE_NEW);
                 loadStores();
+                if (dialogs != null) dialogs.reload();
+                say(sender, "Chỉnh giao diện: /de edit gamelifeshop:" + id + " rồi Send to server và /hud reload.");
                 say(sender, "Đã tạo shops/" + id + ".yml. Sử dụng /shop " + id + ".");
             } catch (Exception ex) {
                 say(sender, "Không tạo được cửa hàng: " + ex.getMessage());
@@ -204,6 +210,11 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
         return false;
     }
 
+    private String dialogFor(String id) {
+        if (id.matches("[a-z0-9_-]{1,32}") && Files.isRegularFile(plugin.getDataFolder().toPath().resolve("drawn/gamelifeshop").resolve(id).resolve("dialog.yml"))) return "gamelifeshop:" + id;
+        return DIALOG;
+    }
+
     private void open(Player player, String id) {
         Store store = stores.get(id);
         if (store == null) { say(player, "Không tìm thấy cửa hàng: " + id); return; }
@@ -213,7 +224,7 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
         }
         Session session = new Session(id);
         sessions.put(player.getUniqueId(), session);
-        if (!dialogs.open(player, DIALOG)) {
+        if (!dialogs.open(player, dialogFor(id))) {
             sessions.remove(player.getUniqueId());
             say(player, "Không mở được " + DIALOG + ". Kiểm tra /de list và /de reload.");
         }
@@ -221,9 +232,9 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
 
     private void handleAction(ClickContext context, String argument) {
         Player player = context.viewer();
-        if (!DIALOG.equals(context.dialogId()) || !player.hasPermission(USE)) return;
+        if (!player.hasPermission(USE)) return;
         Session session = sessions.get(player.getUniqueId());
-        if (session == null) return; // A manually typed /de open cannot authorize a purchase.
+        if (session == null || !dialogFor(session.storeId).equals(context.dialogId())) return;
         Store store = stores.get(session.storeId);
         if (store == null || (!store.permission.isBlank() && !player.hasPermission(store.permission))) {
             context.close();

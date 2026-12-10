@@ -84,8 +84,27 @@ final class EmbeddedDialogs implements Listener {
             PluginCommand adminCommand = owner.getCommand("dialogengine");
             if (adminCommand != null) {
                 AdminCommand admin = new AdminCommand(engine);
-                adminCommand.setExecutor(admin);
-                adminCommand.setTabCompleter(admin);
+                adminCommand.setExecutor((sender, command, alias, args) -> {
+                    if (args.length > 0 && args[0].equalsIgnoreCase("create")) {
+                        if (!sender.hasPermission("dialogengine.edit") || !sender.hasPermission("gamelifeshop.admin")) {
+                            sender.sendMessage("Bạn không có quyền tạo cửa hàng.");
+                            return true;
+                        }
+                        if (args.length != 2 || !args[1].matches("[a-z0-9_-]{1,32}")) {
+                            sender.sendMessage("Cách dùng: /de create <ten> (a-z, 0-9, _ và -)");
+                            return true;
+                        }
+                        return owner.getServer().dispatchCommand(sender, "gamelifehud:shop create " + args[1]);
+                    }
+                    return admin.onCommand(sender, command, alias, args);
+                });
+                adminCommand.setTabCompleter((sender, command, alias, args) -> {
+                    var suggestions = new java.util.ArrayList<String>();
+                    var original = admin.onTabComplete(sender, command, alias, args);
+                    if (original != null) suggestions.addAll(original);
+                    if (args.length == 1 && sender.hasPermission("dialogengine.edit") && sender.hasPermission("gamelifeshop.admin") && "create".startsWith(args[0].toLowerCase(java.util.Locale.ROOT))) suggestions.add("create");
+                    return suggestions;
+                });
             }
             owner.getLogger().info("Embedded Dialog Engine active (" + clicks
                     + "); no external DialogEngine.jar, one GamelifeHUD pack.");
