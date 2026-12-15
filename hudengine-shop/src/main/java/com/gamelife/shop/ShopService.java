@@ -100,6 +100,41 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length > 0 && args[0].equalsIgnoreCase("economy")) {
+            if (!admin(sender)) return true;
+            if (args.length == 1) {
+                say(sender, "Economy: "+String.join(", ", availableEconomies()));
+                say(sender, "/shop economy <shop> <vault|playerpoints|excellenteconomy> [currency]");
+                return true;
+            }
+            if(args.length<3||args.length>4){say(sender,"/shop economy <shop> <provider> [currency]");return true;}
+            String id=args[1].toLowerCase(Locale.ROOT),provider=args[2].toLowerCase(Locale.ROOT),currency=args.length==4?args[3].toLowerCase(Locale.ROOT):"";
+            if(!stores.containsKey(id)||!id.matches("[a-z0-9_-]{1,32}")){say(sender,"Shop không tồn tại.");return true;}
+            if(!availableEconomies().contains(provider.equals("excellenteconomy")?provider+":"+currency:provider)||(!provider.equals("excellenteconomy")&&!currency.isEmpty())){say(sender,"Economy hoặc currency chưa khả dụng.");return true;}
+            Path folder=plugin.getDataFolder().toPath().resolve("shops");
+            try(Stream<Path> files=Files.list(folder)){
+                Path target=null;YamlConfiguration cfg=null;
+                for(Path f:files.filter(p->p.getFileName().toString().endsWith(".yml")).toList()){
+                    YamlConfiguration candidate=YamlConfiguration.loadConfiguration(f.toFile());
+                    if(id.equalsIgnoreCase(candidate.getString("id",f.getFileName().toString().replaceFirst("\\\\.yml$","")))){
+                        if(target!=null)throw new IOException("Shop ID trùng");
+                        target=f;cfg=candidate;
+                    }
+                }
+                if(target==null||Files.isSymbolicLink(target))throw new IOException("Shop file không hợp lệ");
+                cfg.set("economy",provider);cfg.set("currency",currency.isEmpty()?null:currency);
+                Path tmp=Files.createTempFile(folder,"economy-",".tmp");
+                try{cfg.save(tmp.toFile());Files.move(tmp,target,java.nio.file.StandardCopyOption.REPLACE_EXISTING,java.nio.file.StandardCopyOption.ATOMIC_MOVE);}
+                finally{Files.deleteIfExists(tmp);}
+                // Close open sessions before switching currency to avoid stale prices.
+                for(Player player:Bukkit.getOnlinePlayers()){
+                    Session session=sessions.get(player.getUniqueId());
+                    if(session!=null&&session.storeId.equals(id)){dialogs.close(plugin,player);sessions.remove(player.getUniqueId());}
+                }
+                reload();say(sender,"Đã đổi economy của "+id+" thành "+provider+(currency.isEmpty()?"":":"+currency));
+            }catch(Exception ex){say(sender,"Không đổi được economy: "+ex.getMessage());}
+            return true;
+        }
         if (args.length > 0 && args[0].equalsIgnoreCase("reload")) {
             if (!admin(sender)) return true;
             reload();
@@ -157,8 +192,17 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
         if (args.length == 1) {
             List<String> names = new ArrayList<>(stores.keySet());
             names.add("list");
-            if (sender.hasPermission(ADMIN)) names.addAll(List.of("reload", "edit", "create"));
+            if (sender.hasPermission(ADMIN)) names.addAll(List.of("reload", "edit", "create", "economy"));
             return names.stream().filter(s -> s.startsWith(args[0].toLowerCase(Locale.ROOT))).toList();
+        }
+        if(args.length>=2&&args[0].equalsIgnoreCase("economy")&&sender.hasPermission(ADMIN)){
+            List<String> options=switch(args.length){
+                case 2 -> new ArrayList<>(stores.keySet());
+                case 3 -> availableEconomies().stream().map(v->v.split(":",2)[0]).distinct().toList();
+                case 4 -> args[2].equalsIgnoreCase("excellenteconomy")?availableEconomies().stream().filter(v->v.startsWith("excellenteconomy:")).map(v->v.substring("excellenteconomy:".length())).toList():List.of();
+                default -> List.of();
+            };
+            return options.stream().filter(v->v.startsWith(args[args.length-1].toLowerCase(Locale.ROOT))).toList();
         }
         return List.of();
     }
@@ -463,6 +507,27 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
      * artifact at build time. All money operations run in the player's click context.
      */
 
+    /** Main-thread discovery, shared by command completion and Studio. */
+    @SuppressWarnings({"rawtypes","unchecked"})
+    public static List<String> availableEconomies(){
+        List<String> result=new ArrayList<>();
+        if(Vault.detect()!=null)result.add("vault");
+        if(Points.detect()!=null)result.add("playerpoints");
+        var plugin=Bukkit.getPluginManager().getPlugin("ExcellentEconomy");
+        if(plugin!=null&&plugin.isEnabled())try{
+            Class<?> type=Class.forName("su.nightexpress.excellenteconomy.api.ExcellentEconomyAPI",true,plugin.getClass().getClassLoader());
+            var reg=Bukkit.getServicesManager().getRegistration((Class)type);
+            if(reg!=null){
+                var currencies=(Iterable<?>)type.getMethod("getCurrencies").invoke(reg.getProvider());
+                Class<?> currencyType=type.getMethod("getCurrency",String.class).getReturnType();
+                for(Object currency:currencies){
+                    String id=(String)currencyType.getMethod("getId").invoke(currency);
+                    if(id!=null&&id.matches("[a-z0-9_-]{1,64}")&&Excellent.detect(id)!=null)result.add("excellenteconomy:"+id);
+                }
+            }
+        }catch(ReflectiveOperationException|RuntimeException|LinkageError ignored){}
+        return result.stream().distinct().sorted().toList();
+    }
     private interface Economy {
         double balance(Player player);
         boolean withdraw(Player player,double amount);
