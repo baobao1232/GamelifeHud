@@ -11,16 +11,17 @@ import java.nio.file.*;
 import java.util.*;
 
 /** Disk-backed menu definitions. Editing is separate from pack publication. */
-public final class MenuManager {
+public final class MenuManager implements org.bukkit.event.Listener {
     private final GamelifeUI plugin;
     private final Path root;
     private final Map<UUID,Deque<String>> history=new HashMap<>();
-    private record Published(Screen screen,YamlConfiguration config){}
+    private record Published(Screen screen,YamlConfiguration config,Map<String,CanvasControls.Control> controls){}
     private Map<String,Published> published=Map.of();
     /** Load definitions once at publish, not on every click. */
     public void refreshPublished(Map<String,vn.gamelife.ui.engine.CompiledScreenPack.Compiled> compiled)throws Exception{
         Map<String,Published> next=new HashMap<>();
-        for(var entry:compiled.entrySet())next.put(entry.getKey(),new Published(entry.getValue().screen(),read(entry.getKey())));
+        for(var entry:compiled.entrySet()){var config=read(entry.getKey());next.put(entry.getKey(),new Published(entry.getValue().screen(),config,CanvasControls.readAll(config)));}
+        states.clear();expanded.clear();pending.clear();
         published=Map.copyOf(next);
     }
     private static final Set<String> TYPES=Set.of("OPEN_MENU","BACK","CLOSE","PLAYER_COMMAND","CONSOLE_COMMAND","MESSAGE","API_EVENT","REFRESH");
@@ -79,6 +80,57 @@ public final class MenuManager {
         }
         button(c,"exit",270,153,81,18,"Đóng","CLOSE","");save(name,c,true);
     }
+    private record Pending(String menu,String control,long expires){}
+    private final Map<UUID,Map<String,String>> states=new HashMap<>();
+    private final Map<UUID,Set<String>> expanded=new HashMap<>();
+    private final Map<UUID,Pending> pending=new java.util.concurrent.ConcurrentHashMap<>();
+    public void clear(Player p){forget(p);states.remove(p.getUniqueId());expanded.remove(p.getUniqueId());pending.remove(p.getUniqueId());}
+    private String state(Player p,String menu,CanvasControls.Control c){return states.computeIfAbsent(p.getUniqueId(),u->new HashMap<>()).getOrDefault(menu+"/"+c.id(),c.defaultValue());}
+    private boolean expanded(Player p,String menu,CanvasControls.Control c){return expanded.getOrDefault(p.getUniqueId(),Set.of()).contains(menu+"/"+c.id());}
+    private String resolve(Player p,String menu,Published def,String text){
+        String out=text;
+        for(var c:def.controls().values()){
+            if(!CanvasControls.STATEFUL.contains(c.kind()))continue;
+            String value=state(p,menu,c);
+            if(!c.kind().equals("RADIO_GROUP")&&!c.kind().equals("TAB_VIEW"))out=out.replace("{"+c.key()+"_value}",c.label(value,"value",expanded(p,menu,c)));
+            if(Set.of("DROPDOWN","RADIO_GROUP","TAB_VIEW").contains(c.kind()))for(int i=0;i<c.options().size();i++)out=out.replace("{"+c.key()+"_"+i+"}",c.label(value,""+i,expanded(p,menu,c)));
+        }
+        return out;
+    }
+    private void changeControl(Player p,String name,CanvasControls.Control c,String value)throws Exception{
+        states.computeIfAbsent(p.getUniqueId(),u->new HashMap<>()).put(name+"/"+c.id(),value);
+        Bukkit.getPluginManager().callEvent(new ControlChangeEvent(p,name,c.id(),c.action(),value));
+        show(p,name);
+    }
+    private void control(Player p,String name,String action,Published def)throws Exception{
+        String[] parts=action.split("/",3);if(parts.length!=3)return;
+        var c=def.controls().get(parts[1]);if(c==null)return;String op=parts[2],key=name+"/"+c.id(),old=state(p,name,c);
+        if(c.kind().equals("DROPDOWN")){
+            Set<String> open=expanded.computeIfAbsent(p.getUniqueId(),u->new HashSet<>());
+            if(op.equals("expand")){if(!open.add(key))open.remove(key);show(p,name);return;}
+            if(!open.remove(key))return;
+        }
+        if(op.equals("input")&&(c.kind().equals("TEXT_INPUT")||c.kind().equals("SEARCH_BOX"))){
+            pending.put(p.getUniqueId(),new Pending(name,c.id(),System.currentTimeMillis()+30000));
+            plugin.close(plugin.owner(),p);p.sendMessage("§eNhập nội dung trong chat (tối đa 64 ký tự), hoặc cancel. Nội dung không phát công khai.");return;
+        }
+        String value=c.next(old,op);changeControl(p,name,c,value);
+    }
+    @org.bukkit.event.EventHandler
+    public void onInput(io.papermc.paper.event.player.AsyncChatEvent event){
+        UUID id=event.getPlayer().getUniqueId();Pending request=pending.remove(id);
+        if(request==null||request.expires()<System.currentTimeMillis())return;
+        event.setCancelled(true);
+        String value=net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(event.message());
+        Bukkit.getScheduler().runTask(plugin.owner(),()->{
+            Player p=event.getPlayer();if(!p.isOnline())return;
+            try{var def=published.get(request.menu());if(def==null)return;var c=def.controls().get(request.control());if(c==null)return;
+                if(value.equalsIgnoreCase("cancel"))show(p,request.menu());
+                else if(value.length()>64||value.chars().anyMatch(Character::isISOControl)){p.sendMessage("§cNội dung không hợp lệ");show(p,request.menu());}
+                else changeControl(p,request.menu(),c,value);
+            }catch(Exception ex){p.sendMessage("§c"+ex.getMessage());}
+        });
+    }
     public void forget(Player p){history.remove(p.getUniqueId());}
     public void open(Player p,String name)throws Exception{show(p,name);forget(p);}
     private void show(Player p,String name)throws Exception{
@@ -87,9 +139,9 @@ public final class MenuManager {
         Screen screen=menu.screen();
         // Use the same published revision for the visual layout and actions.
         YamlConfiguration config=menu.config();
-        plugin.openScreen(plugin.owner(),p,screen,action->{
-            try{execute(p,name,action,config);}catch(Exception ex){p.sendMessage("§c"+ex.getMessage());}
-        });
+        plugin.openControlled(p,name,action->{
+            try{if(action.startsWith("ctl/"))control(p,name,action,menu);else execute(p,name,action,config);}catch(Exception ex){p.sendMessage("§c"+ex.getMessage());}
+        },text->resolve(p,name,menu,text));
     }
     private void execute(Player p,String name,String action,YamlConfiguration c)throws Exception{
         String k="actions."+action+".";

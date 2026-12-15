@@ -6,6 +6,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import vn.gamelife.ui.api.Screen;
+import vn.gamelife.ui.api.CanvasControls;
 import vn.gamelife.ui.api.ScreenLoader;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -125,11 +126,17 @@ final class StudioHttp {
         if(!Files.isRegularFile(file)||Files.isSymbolicLink(file)||Files.size(file)>MAX_YAML)throw new IllegalArgumentException("Menu missing or invalid");
         Screen screen=ScreenLoader.load(file.toFile());YamlConfiguration config=new YamlConfiguration();config.load(file.toFile());
         List<Map<String,Object>> items=new ArrayList<>();
+        var controls=CanvasControls.readAll(config);
         for(var el:screen.elements()){
+            if(controls.keySet().stream().anyMatch(id->el.id().startsWith(id+"/")))continue;
             Map<String,Object> item=new LinkedHashMap<>();
             item.put("id",el.id());item.put("type",el.kind().name());item.put("x",el.x());item.put("y",el.y());item.put("width",el.width());item.put("height",el.height());item.put("layer",el.layer());item.put("text",el.text());item.put("image",el.image());item.put("color",String.format("#%06x",el.color()));item.put("hover-color",String.format("#%06x",el.hoverColor()));item.put("align",el.align().name());item.put("progress",el.progress());
             String k="elements."+el.id()+".";item.put("hover-effect",config.getString(k+"hover-effect",el.action()==null?"NONE":"TEXT"));item.put("hover-strength",config.getInt(k+"hover-strength",2));item.put("hover-duration",config.getInt(k+"hover-duration",120));
             item.put("action",Objects.toString(el.action(),""));item.put("actionType",el.action()==null?"NONE":config.getString("actions."+el.action()+".type","API_EVENT"));item.put("actionValue",el.action()==null?"":config.getString("actions."+el.action()+".value",el.action()));items.add(item);
+        }
+        for(var c:controls.values()){
+            Map<String,Object> item=new LinkedHashMap<>();
+            item.put("id",c.id());item.put("type",c.kind());item.put("x",c.x());item.put("y",c.y());item.put("width",c.width());item.put("height",c.height());item.put("layer",c.layer());item.put("color",String.format("#%06x",c.color()));item.put("background",String.format("#%06x",c.background()));item.put("text",c.text());item.put("image",c.image());item.put("options",String.join("\n",c.options()));item.put("min",c.min());item.put("max",c.max());item.put("step",c.step());item.put("initial",c.initial());item.put("action",c.action());item.put("actionType",config.getString("actions."+c.action()+".type","API_EVENT"));item.put("actionValue",config.getString("actions."+c.action()+".value",c.action()));items.add(item);
         }
         return Map.of("id",screen.id(),"width",screen.width(),"height",screen.height(),"items",items,"flattened",config.contains("layout"));
     }

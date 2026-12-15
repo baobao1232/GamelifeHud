@@ -17,6 +17,7 @@ public final class ScreenLoader {
         List<Screen.Element> elements=new ArrayList<>();
         for(String id:list.getKeys(false)){
             ConfigurationSection v=list.getConfigurationSection(id);if(v==null)throw new IllegalArgumentException("Invalid "+id);
+            if(CanvasControls.KINDS.contains(v.getString("type","").toUpperCase(Locale.ROOT))){elements.addAll(CanvasControls.read(id,v).expand());continue;}
             elements.add(new Screen.Element(id,Screen.Kind.valueOf(v.getString("type","TEXT").toUpperCase(Locale.ROOT)),
                 v.getInt("x"),v.getInt("y"),v.getInt("width",100),v.getInt("height",16),v.getInt("layer"),
                 v.getString("text",""),v.getString("image",""),color(v.getString("color","#ffffff")),color(v.getString("hover-color","#e8c66a")),
