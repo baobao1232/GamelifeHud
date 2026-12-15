@@ -222,6 +222,7 @@ resource-pack:
 studio:
   enabled: false
   allow-insecure-http: false
+  # Generated automatically on first startup; never share this token.
   token: ""
 
 skins:

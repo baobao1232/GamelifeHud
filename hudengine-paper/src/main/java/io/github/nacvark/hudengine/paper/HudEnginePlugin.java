@@ -59,6 +59,7 @@ public final class HudEnginePlugin extends JavaPlugin {
     public void onEnable() {
         log = new PluginLogger(getComponentLogger());
         saveDefaultConfig();
+        migrateStudioConfig();
         messages = Messages.load(this, getConfig().getString("language", "en"));
 
         if (!getConfig().getBoolean("enabled", true)) {
@@ -220,6 +221,7 @@ public final class HudEnginePlugin extends JavaPlugin {
     public List<Component> reload() {
         lastReloadSuccessful=false;
         reloadConfig();
+        migrateStudioConfig();
         messages = Messages.load(this, getConfig().getString("language", "en"));
         if (compass != null) {
             applyCompassSettings();
@@ -258,6 +260,44 @@ public final class HudEnginePlugin extends JavaPlugin {
         } catch (Exception e) {
             log.error(messages.plain("console.reload-failed"), e);
             return List.of(messages.prefixed("command.reload-error", "error", String.valueOf(e.getMessage())));
+        }
+    }
+
+    /** Add missing Studio settings without replacing any existing server settings. */
+    private void migrateStudioConfig() {
+        FileConfiguration config = getConfig();
+        boolean changed = false;
+        if (!config.contains("studio.enabled", true)) {
+            config.set("studio.enabled", false);
+            changed = true;
+        }
+        if (!config.contains("studio.allow-insecure-http", true)) {
+            config.set("studio.allow-insecure-http", false);
+            changed = true;
+        }
+        String token = config.getString("studio.token", "");
+        if (token == null || token.isBlank()) {
+            byte[] secret = new byte[32];
+            new java.security.SecureRandom().nextBytes(secret);
+            config.set("studio.token", java.util.HexFormat.of().formatHex(secret));
+            changed = true;
+        }
+        if (changed) {
+            Path file = dataFolder().resolve("config.yml");
+            try {
+                Path backup = dataFolder().resolve("config.yml.before-studio");
+                if (Files.isRegularFile(file) && Files.notExists(backup)) Files.copy(file, backup);
+                Path temp = Files.createTempFile(dataFolder(), ".studio-config-", ".tmp");
+                try {
+                    config.save(temp.toFile());
+                    try { Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE); }
+                    catch (java.nio.file.AtomicMoveNotSupportedException ex) { Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING); }
+                } finally { Files.deleteIfExists(temp); }
+                getLogger().info("Studio config migrated. Unique token saved in config.yml; enable Studio explicitly when needed.");
+            } catch (java.io.IOException ex) {
+                getLogger().log(java.util.logging.Level.WARNING, "Could not persist Studio configuration. Check file permissions.", ex);
+                config.set("studio.enabled", false);
+            }
         }
     }
 
