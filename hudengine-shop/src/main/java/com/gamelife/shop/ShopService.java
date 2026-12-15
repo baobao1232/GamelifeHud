@@ -116,7 +116,7 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
                 Path target=null;YamlConfiguration cfg=null;
                 for(Path f:files.filter(p->p.getFileName().toString().endsWith(".yml")).toList()){
                     YamlConfiguration candidate=YamlConfiguration.loadConfiguration(f.toFile());
-                    if(id.equalsIgnoreCase(candidate.getString("id",f.getFileName().toString().replaceFirst("\\\\.yml$","")))){
+                    if(id.equalsIgnoreCase(candidate.getString("id",f.getFileName().toString().replaceFirst("\\.yml$","")))){
                         if(target!=null)throw new IOException("Shop ID trùng");
                         target=f;cfg=candidate;
                     }
