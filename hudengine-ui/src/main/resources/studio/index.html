@@ -288,7 +288,7 @@ function rouletteTemplate(){
  text('hint',9,36,342,18,'Vạch vàng ở giữa xác định phần thưởng',C.muted,'CENTER');
  panel('track',9,63,342,90,'#101624',1);
  for(let i=0;i<7;i++){
-  let x=18+i*45;panel('roll-slot-'+i,x,81,36,54,i===3?'#735c32':C.card,2);
+  let x=27+i*45;panel('roll-slot-'+i,x,81,36,54,i===3?'#735c32':C.card,2);
   text('roll-item-'+i,x,90,36,27,['Gỗ','Sắt','Đá','Gem','Vàng','HP','Vé'][i],i===3?C.accent:C.text,'CENTER');
  }
  panel('pointer-top',177,63,6,18,C.accent,6);panel('pointer-bottom',177,135,6,18,C.accent,6);
@@ -340,9 +340,9 @@ function runRoulette(root,done){
  stopRoulette();const gen=rouletteGeneration;
  const labels=['Gỗ','Sắt','Đá','Gem','Vàng','HP','Vé'],nodes=Array.from({length:7},(_,i)=>root.querySelector('[data-roll="'+i+'"]'));
  if(nodes.some(n=>!n))return;
- let step=0;const total=32;
+ let step=0;const total=28+Math.floor(Math.random()*7);
  const tick=()=>{if(gen!==rouletteGeneration||!root.isConnected)return;step++;
- for(let i=0;i<7;i++)nodes[i].textContent=labels[(i+step)%labels.length];
+ for(let i=0;i<7;i++){nodes[i].textContent=labels[(i+step)%labels.length];if(typeof nodes[i].animate==='function')nodes[i].animate([{transform:'translateX(36px)',opacity:.35},{transform:'translateX(0)',opacity:1}],{duration:Math.min(230,45+Math.pow(step/total,3)*240),easing:'ease-out'});}
  if(step<total)rouletteTimer=setTimeout(tick,45+Math.pow(step/total,3)*240);
  else{rouletteTimer=null;done?.(nodes[3].textContent);}
  };tick();
