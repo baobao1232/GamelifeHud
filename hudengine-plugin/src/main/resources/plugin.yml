@@ -7,7 +7,7 @@ description: Hệ thống HUD phía máy chủ, biên dịch cấu hình thành 
 website: https://github.com/Nacvark/HUDEngine
 folia-supported: false
 
-softdepend: [PlaceholderAPI, MythicMobs, Vault]
+softdepend: [PlaceholderAPI, MythicMobs, Vault, PlayerPoints, ExcellentEconomy]
 
 commands:
   shop:
