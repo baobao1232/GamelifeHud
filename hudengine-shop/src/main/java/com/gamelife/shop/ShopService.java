@@ -266,7 +266,7 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
         }
         Economy vault = economy(store);
         if (vault == null) { session.status = "Economy của cửa hàng chưa khả dụng."; return; }
-        if (!vault.validAmount(total)) { session.status = "Số tiền không hợp lệ với loại tiền này."; return; }
+        if (!vault.allowed(player) || !vault.validAmount(total)) { session.status = "Số tiền không hợp lệ với loại tiền này."; return; }
         PlayerInventory inv = player.getInventory();
         ItemStack stack = new ItemStack(product.material, qty);
         if (buying) {
@@ -354,7 +354,7 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
             case "page" -> category == null ? "1/1" : (session.page + 1) + "/" + Math.max(1, (category.products.size() + PAGE_SIZE - 1) / PAGE_SIZE);
             case "balance" -> {
                 Economy vault = economy(store);
-                yield vault == null ? "Economy chưa khả dụng" : money(vault.balance(player));
+                yield vault == null || !vault.allowed(player) ? "Economy chưa khả dụng" : money(vault.balance(player)) + (store.currency.isBlank() ? "" : " "+store.currency);
             }
             case "selected" -> current == null ? "Chưa chọn" : current.name;
             case "buy" -> current == null || current.buy <= 0 ? "Không bán" : money(current.buy * session.quantity);
@@ -413,7 +413,7 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
                             categories.add(new Category(section.getString("name", catId), List.copyOf(products)));
                         }
                         loaded.put(id, new Store(id, cfg.getString("name", id),
-                                cfg.getString("permission", ""), cfg.getString("economy", "vault").toLowerCase(Locale.ROOT), List.copyOf(categories)));
+                                cfg.getString("permission", ""), cfg.getString("economy", "vault").toLowerCase(Locale.ROOT), cfg.getString("currency", "").toLowerCase(Locale.ROOT), List.copyOf(categories)));
                     } catch (Exception ex) {
                         plugin.getLogger().warning("Lỗi đọc cửa hàng " + file + ": " + ex.getMessage());
                     }
@@ -446,7 +446,7 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
 
     private record Product(Material material, String name, double buy, double sell) {}
     private record Category(String name, List<Product> products) {}
-    private record Store(String id, String name, String permission, String economy, List<Category> categories) {}
+    private record Store(String id, String name, String permission, String economy, String currency, List<Category> categories) {}
 
     private static final class Session {
         private final String storeId;
@@ -467,16 +467,69 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
         double balance(Player player);
         boolean withdraw(Player player,double amount);
         boolean deposit(Player player,double amount);
+        default boolean allowed(Player player){return true;}
         default boolean validAmount(double amount){return Double.isFinite(amount)&&amount>0;}
     }
     private static Economy economy(Store store){
         return switch(store.economy){
             case "vault" -> Vault.detect();
             case "playerpoints" -> Points.detect();
+            case "excellenteconomy" -> Excellent.detect(store.currency);
             default -> null;
         };
     }
     /** PlayerPoints amounts are integers; reject fractional prices instead of rounding. */
+
+    private static final class Excellent implements Economy {
+        private final Object api, currency;
+        private final String id;
+        private final Method balance, withdraw, deposit, allowed, integer, limit, operations;
+        private Excellent(Class<?> type,Object api,String id)throws ReflectiveOperationException{
+            this.api=api;this.id=id;
+            currency=type.getMethod("getCurrency",String.class).invoke(api,id);
+            if(currency==null)throw new IllegalArgumentException("Unknown currency");
+            Class<?> c=type.getMethod("getCurrency",String.class).getReturnType();
+            allowed=c.getMethod("hasPermission",Player.class);
+            integer=c.getMethod("isInteger");
+            limit=c.getMethod("isUnderLimit",double.class);
+            operations=type.getMethod("canPerformOperations");
+            balance=type.getMethod("getBalance",Player.class,String.class);
+            withdraw=type.getMethod("withdraw",Player.class,String.class,double.class);
+            deposit=type.getMethod("deposit",Player.class,String.class,double.class);
+        }
+        @SuppressWarnings({"rawtypes","unchecked"})
+        static Excellent detect(String id){
+            var plugin=Bukkit.getPluginManager().getPlugin("ExcellentEconomy");
+            if(plugin==null||!plugin.isEnabled()||id.isBlank())return null;
+            try{
+                Class<?> type=Class.forName("su.nightexpress.excellenteconomy.api.ExcellentEconomyAPI",true,plugin.getClass().getClassLoader());
+                var reg=Bukkit.getServicesManager().getRegistration((Class)type);
+                return reg==null?null:new Excellent(type,reg.getProvider(),id);
+            }catch(ReflectiveOperationException|RuntimeException|LinkageError ex){return null;}
+        }
+        public boolean allowed(Player p){
+            try{return Boolean.TRUE.equals(allowed.invoke(currency,p))&&Boolean.TRUE.equals(operations.invoke(api));}
+            catch(ReflectiveOperationException|RuntimeException ex){return false;}
+        }
+        public boolean validAmount(double amount){
+            try{return Economy.super.validAmount(amount)&&(!Boolean.TRUE.equals(integer.invoke(currency))||amount==Math.rint(amount));}
+            catch(ReflectiveOperationException|RuntimeException ex){return false;}
+        }
+        public double balance(Player p){
+            try{return ((Number)balance.invoke(api,p,id)).doubleValue();}
+            catch(ReflectiveOperationException|RuntimeException ex){return 0;}
+        }
+        private boolean transact(Method method,Player p,double amount){
+            if(!allowed(p)||!validAmount(amount))return false;
+            try{
+                if(method==deposit&&!Boolean.TRUE.equals(limit.invoke(currency,balance(p)+amount)))return false;
+                return Boolean.TRUE.equals(method.invoke(api,p,id,amount));
+            }catch(ReflectiveOperationException|RuntimeException ex){return false;}
+        }
+        public boolean withdraw(Player p,double amount){return transact(withdraw,p,amount);}
+        public boolean deposit(Player p,double amount){return transact(deposit,p,amount);}
+    }
+
     private static final class Points implements Economy {
         private final Object api;
         private final Method look,take,give;
