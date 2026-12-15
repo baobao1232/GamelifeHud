@@ -1,0 +1,139 @@
+package io.github.nacvark.hudengine.paper;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.google.gson.Gson;
+import org.bukkit.Bukkit;
+import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.configuration.file.YamlConfiguration;
+import vn.gamelife.ui.api.Screen;
+import vn.gamelife.ui.api.ScreenLoader;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.security.MessageDigest;
+import java.util.*;
+import java.util.concurrent.*;
+import javax.imageio.ImageIO;
+
+/** Same-origin Studio API. No arbitrary file access, no command endpoint, no cookies. */
+final class StudioHttp {
+    private static final Gson JSON=new Gson();
+    private static final int MAX_YAML=512*1024,MAX_PNG=8*1024*1024;
+    private final HudEnginePlugin plugin;
+    private final Path root;
+    private final byte[] token;
+    private final boolean enabled;
+    private final Semaphore requests=new Semaphore(4);
+    StudioHttp(HudEnginePlugin plugin,FileConfiguration config){
+        this.plugin=plugin;this.root=plugin.getDataFolder().toPath();
+        String secret=config.getString("studio.token","");
+        token=secret.getBytes(StandardCharsets.UTF_8);
+        enabled=config.getBoolean("studio.enabled",false)&&config.getBoolean("studio.allow-insecure-http",false)&&token.length>=32;
+        if(config.getBoolean("studio.enabled",false)&&!enabled)plugin.getLogger().warning("Studio API disabled: require studio.allow-insecure-http and token >=32 characters.");
+    }
+    void handle(HttpExchange x)throws IOException{
+        try(x){
+            var headers=x.getResponseHeaders();
+            headers.set("Cache-Control","no-store");headers.set("X-Content-Type-Options","nosniff");
+            headers.set("Referrer-Policy","no-referrer");headers.set("X-Frame-Options","DENY");
+            headers.set("Content-Security-Policy","default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+            String path=x.getRequestURI().getPath(),method=x.getRequestMethod();
+            if(path.equals("/studio/")||path.equals("/studio/index.html")){
+                if(!method.equals("GET")){reply(x,405,"text/plain","Method not allowed");return;}
+                try(var in=plugin.getResource("studio/index.html")){if(in==null){reply(x,404,"text/plain","Studio missing");return;}reply(x,200,"text/html; charset=utf-8",in.readAllBytes());}return;
+            }
+            if(!path.startsWith("/studio/api/")){reply(x,404,"text/plain","Not found");return;}
+            if(!enabled){reply(x,403,"text/plain","Studio API disabled. Configure studio.enabled, allow-insecure-http and token (>=32 chars).");return;}
+            String auth=x.getRequestHeaders().getFirst("Authorization");
+            if(auth==null||!auth.startsWith("Bearer ")||!MessageDigest.isEqual(token,auth.substring(7).getBytes(StandardCharsets.UTF_8))){reply(x,401,"text/plain","Invalid Studio token");return;}
+            if(!requests.tryAcquire()){reply(x,429,"text/plain","Studio busy");return;}
+            try{
+                String route=path.substring("/studio/api/".length());
+                if(method.equals("GET")&&route.equals("menus")){
+                    json(x,main(()->{try(var files=Files.list(root.resolve("screens"))){return files.filter(f->Files.isRegularFile(f)&&f.getFileName().toString().matches("[a-z0-9_-]{1,64}\\.yml")).map(f->f.getFileName().toString().replaceFirst("\\.yml$","")).sorted().toList();}}));return;
+                }
+                if(route.startsWith("menu/")){
+                    String id=route.substring(5);checkId(id);Path file=root.resolve("screens").resolve(id+".yml");
+                    if(method.equals("GET")){json(x,main(()->readMenu(file)));return;}
+                    if(method.equals("PUT")){byte[] body=body(x,MAX_YAML);main(()->{saveMenu(file,id,body);return true;});json(x,Map.of("saved",id));return;}
+                }
+                if(route.startsWith("asset/")){
+                    String name=route.substring(6);Path file=assetPath(name);
+                    if(method.equals("GET")){if(!Files.isRegularFile(file)||Files.size(file)>MAX_PNG){reply(x,404,"text/plain","Image missing");return;}reply(x,200,"image/png",Files.readAllBytes(file));return;}
+                    if(method.equals("PUT")&&name.startsWith("studio/")){
+                        byte[] body=body(x,MAX_PNG);checkPng(body);
+                        main(()->{atomicWrite(file,body);return true;});json(x,Map.of("saved",name));return;
+                    }
+                }
+                if(method.equals("POST")&&route.equals("publish")){
+                    boolean ok=main(plugin::publishStudio);if(!ok){reply(x,500,"text/plain","Publish failed; see Minecraft console");return;}json(x,Map.of("published",true));return;
+                }
+                if(method.equals("POST")&&route.equals("test")){
+                    String[] args=new String(body(x,256),StandardCharsets.UTF_8).split("\\n",-1);
+                    if(args.length!=2||!args[0].matches("[A-Za-z0-9_]{1,16}"))throw new IllegalArgumentException("Invalid player");checkId(args[1]);
+                    main(()->{var p=Bukkit.getPlayerExact(args[0]);if(p==null)throw new IllegalArgumentException("Player offline");plugin.canvasUI().testMenu(p,args[1]);return true;});json(x,Map.of("opened",args[1]));return;
+                }
+                reply(x,404,"text/plain","Not found");
+            }catch(Exception ex){
+                Throwable cause=ex instanceof ExecutionException&&ex.getCause()!=null?ex.getCause():ex;
+                if(cause instanceof IllegalArgumentException||cause instanceof IOException||cause instanceof org.bukkit.configuration.InvalidConfigurationException)reply(x,400,"text/plain","Invalid request: "+Objects.toString(cause.getMessage(),""));
+                else if(cause instanceof TimeoutException)reply(x,503,"text/plain","Server busy; check console before retrying");
+                else{plugin.getLogger().log(java.util.logging.Level.WARNING,"Studio request failed",cause);reply(x,500,"text/plain","Studio request failed; see console");}
+            }finally{requests.release();}
+        }
+    }
+    private <T>T main(Callable<T> work)throws Exception{
+        Future<T> f=Bukkit.getScheduler().callSyncMethod(plugin,work);
+        try{return f.get(90,TimeUnit.SECONDS);}catch(TimeoutException ex){f.cancel(false);throw ex;}
+    }
+    private static void checkId(String id){if(!id.matches("[a-z0-9_-]{1,64}"))throw new IllegalArgumentException("Invalid menu ID");}
+    private Path assetPath(String name)throws IOException{
+        if(!name.matches("(?:[a-z0-9_-]+/)*[a-z0-9_.-]+\\.png")||name.contains("..")||name.length()>200)throw new IllegalArgumentException("Invalid PNG path");
+        Path base=root.resolve("dialog-engine"),file=base.resolve(name).normalize();
+        if(!file.startsWith(base))throw new IllegalArgumentException("Invalid path");
+        for(Path p=file;p!=null&&p.startsWith(base);p=p.getParent())if(Files.isSymbolicLink(p))throw new IllegalArgumentException("Symlinks not allowed");
+        return file;
+    }
+    private static byte[] body(HttpExchange x,int max)throws IOException{byte[] b=x.getRequestBody().readNBytes(max+1);if(b.length>max)throw new IllegalArgumentException("Upload too large");return b;}
+    private static void checkPng(byte[] data)throws IOException{
+        if(data.length<8||data[0]!=(byte)137||data[1]!=80||data[2]!=78||data[3]!=71)throw new IllegalArgumentException("PNG only");
+        try(var stream=ImageIO.createImageInputStream(new ByteArrayInputStream(data))){
+            var readers=ImageIO.getImageReaders(stream);if(!readers.hasNext())throw new IllegalArgumentException("Invalid PNG");
+            var reader=readers.next();try{reader.setInput(stream);if(!reader.getFormatName().equalsIgnoreCase("png")||reader.getWidth(0)>2048||reader.getHeight(0)>2048)throw new IllegalArgumentException("PNG max 2048x2048");if(reader.read(0)==null)throw new IllegalArgumentException("Invalid PNG");}finally{reader.dispose();}
+        }
+    }
+    private static void atomicWrite(Path file,byte[] body)throws IOException{
+        Files.createDirectories(file.getParent());Path tmp=Files.createTempFile(file.getParent(),".studio-",".tmp");
+        try{Files.write(tmp,body);Files.move(tmp,file,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);}finally{Files.deleteIfExists(tmp);}
+    }
+    private void saveMenu(Path file,String id,byte[] body)throws Exception{
+        if(Files.isSymbolicLink(file)||Files.isSymbolicLink(file.getParent()))throw new IllegalArgumentException("Symlinks not allowed");
+        Path tmp=Files.createTempFile(file.getParent(),".validate-",".tmp");
+        try{
+            Files.write(tmp,body);Screen screen=ScreenLoader.load(tmp.toFile());
+            if(!screen.id().equals(id)||screen.width()>360||screen.height()>216||screen.elements().isEmpty()||screen.elements().size()>500)throw new IllegalArgumentException("Invalid canvas");
+            Set<String> actions=new HashSet<>();
+            for(var el:screen.elements()){
+                if(el.action()!=null&&(!actions.add(el.action())||el.action().equals("close")))throw new IllegalArgumentException("Duplicate or reserved action");
+                if(el.kind()==Screen.Kind.IMAGE&&!Files.isRegularFile(assetPath(el.image())))throw new IllegalArgumentException("Image missing: "+el.image());
+            }
+            if(Files.exists(file)){Path backup=root.resolve("studio/backups");Files.createDirectories(backup);atomicWrite(backup.resolve(id+".yml"),Files.readAllBytes(file));}
+            atomicWrite(file,body);
+        }finally{Files.deleteIfExists(tmp);}
+    }
+    private Map<String,Object> readMenu(Path file)throws Exception{
+        if(!Files.isRegularFile(file)||Files.isSymbolicLink(file)||Files.size(file)>MAX_YAML)throw new IllegalArgumentException("Menu missing or invalid");
+        Screen screen=ScreenLoader.load(file.toFile());YamlConfiguration config=new YamlConfiguration();config.load(file.toFile());
+        List<Map<String,Object>> items=new ArrayList<>();
+        for(var el:screen.elements()){
+            Map<String,Object> item=new LinkedHashMap<>();
+            item.put("id",el.id());item.put("type",el.kind().name());item.put("x",el.x());item.put("y",el.y());item.put("width",el.width());item.put("height",el.height());item.put("layer",el.layer());item.put("text",el.text());item.put("image",el.image());item.put("color",String.format("#%06x",el.color()));item.put("hover-color",String.format("#%06x",el.hoverColor()));item.put("align",el.align().name());item.put("progress",el.progress());
+            String k="elements."+el.id()+".";item.put("hover-effect",config.getString(k+"hover-effect",el.action()==null?"NONE":"TEXT"));item.put("hover-strength",config.getInt(k+"hover-strength",2));item.put("hover-duration",config.getInt(k+"hover-duration",120));
+            item.put("action",Objects.toString(el.action(),""));item.put("actionType",el.action()==null?"NONE":config.getString("actions."+el.action()+".type","API_EVENT"));item.put("actionValue",el.action()==null?"":config.getString("actions."+el.action()+".value",el.action()));items.add(item);
+        }
+        return Map.of("id",screen.id(),"width",screen.width(),"height",screen.height(),"items",items,"flattened",config.contains("layout"));
+    }
+    private static void json(HttpExchange x,Object obj)throws IOException{reply(x,200,"application/json; charset=utf-8",JSON.toJson(obj));}
+    private static void reply(HttpExchange x,int code,String type,String message)throws IOException{reply(x,code,type,message.getBytes(StandardCharsets.UTF_8));}
+    private static void reply(HttpExchange x,int code,String type,byte[] bytes)throws IOException{x.getResponseHeaders().set("Content-Type",type);x.sendResponseHeaders(code,bytes.length);try(var out=x.getResponseBody()){out.write(bytes);}}
+}

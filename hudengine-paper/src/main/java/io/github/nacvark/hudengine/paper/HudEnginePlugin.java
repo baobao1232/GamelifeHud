@@ -261,6 +261,19 @@ public final class HudEnginePlugin extends JavaPlugin {
         }
     }
 
+    /** Publish without stopping the HTTP listener that serves the current request. */
+    boolean publishStudio() {
+        if(service==null||canvasUI==null||delivery==null)return false;
+        try {
+            Compiled.Pack pack=compile();
+            service.swap(pack,defaultHuds(pack));
+            applyMobBars();
+            delivery.publish(lastPack);
+            getServer().getPluginManager().callEvent(new HudsReloadedEvent(service.availableHuds()));
+            return true;
+        } catch(Exception ex){getLogger().log(java.util.logging.Level.WARNING,"Studio publish failed",ex);return false;}
+    }
+
     private void applyCompassSettings() {
         compass.loadFixed(dataFolder().resolve("points"));
         compass.configure(getConfig().getBoolean("compass.height-aware", false),

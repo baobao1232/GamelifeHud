@@ -124,6 +124,7 @@ final class PackDelivery implements Listener {
             String path = section.getString("host.path", "/hudengine.zip");
             try {
                 host = PackHost.start(bind, port, path);
+                if(plugin instanceof HudEnginePlugin hud)host.attachStudio(new StudioHttp(hud,config));
                 log.info(messages.plain("console.host-started",
                         "url", "http://" + bind + ":" + port + path));
             } catch (IOException e) {

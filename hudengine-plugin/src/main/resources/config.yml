@@ -217,6 +217,13 @@ resource-pack:
   # và kết quả sẽ không thay đổi.
   position: last
 
+# Studio page is public; all file and publish APIs require a separate admin token.
+# HTTP is unencrypted. Prefer HTTPS reverse proxy; explicitly opt in if using raw HTTP.
+studio:
+  enabled: false
+  allow-insecure-http: false
+  token: ""
+
 skins:
   # Tải skin người chơi để sử dụng cho các thành phần hiển thị đầu.
   # Nếu tắt, tất cả đầu sẽ sử dụng khuôn mặt mặc định được tích hợp sẵn.

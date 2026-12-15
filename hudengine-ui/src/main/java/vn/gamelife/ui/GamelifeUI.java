@@ -43,6 +43,7 @@ public final class GamelifeUI implements Listener,CommandExecutor {
    for(ZipEntry z;(z=canvas.getNextEntry())!=null;){if(z.isDirectory()||!z.getName().startsWith("assets/gamelifeui/"))continue;if(!names.add(z.getName()))throw new IOException("Canvas asset collision: "+z.getName());out.putNextEntry(new ZipEntry(z.getName()));canvas.transferTo(out);out.closeEntry();}
   }menus.refreshPublished(next);Files.move(tmp,hudZip,StandardCopyOption.REPLACE_EXISTING);compiled=next;}finally{Files.deleteIfExists(tmp);}
  }
+ public void testMenu(Player player,String id)throws Exception{if(!player.hasPermission("gamelifeui.admin"))throw new IllegalArgumentException("Player needs gamelifeui.admin");menus.open(player,id);}
  public boolean hasScreen(String id){return compiled.containsKey(id);}
  public boolean isOpen(Player p,String screen){Session s=sessions.get(p.getUniqueId());return s!=null&&s.screen().equals(screen)&&s.expires()>System.currentTimeMillis();}
  public void openScreen(Plugin caller,Player p,Screen screen,Consumer<String> callback){var c=compiled.get(screen.id());if(c==null||!c.screen().equals(screen))throw new IllegalStateException("Menu chưa publish: "+screen.id());openCompiled(caller,p,c,callback);}

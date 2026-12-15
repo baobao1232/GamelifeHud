@@ -55,6 +55,14 @@ final class PackHost {
         return host;
     }
 
+    void attachStudio(StudioHttp studio) {
+        server.createContext("/studio/",studio::handle);
+        server.createContext("/studio",exchange -> {
+            try(exchange){if(!exchange.getRequestURI().getPath().equals("/studio")){exchange.sendResponseHeaders(404,-1);return;}
+                exchange.getResponseHeaders().set("Location","/studio/");exchange.sendResponseHeaders(302,-1);}
+        });
+    }
+
     /** Loads the pack into memory. Called after every compile so a reload serves the new file. */
     void publish(Path file) throws IOException {
         pack = Files.readAllBytes(file);
