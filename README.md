@@ -1,3 +1,7 @@
+# GamelifeHUD — Canvas UI integration
+
+Paper 1.21.8 / Java 21. Build with `mvn clean package` or `BUILD_GAMELIFEHUD.bat`. Install only `hudengine-plugin/target/GamelifeHUD-1.0.0-SNAPSHOT.jar`. Remove old GamelifeUI and DialogEngine jars after backing up. HUD, health bars and Vault shop remain in the same plugin. Existing HUD configuration is preserved. The new Canvas UI uses `screens/`, `dialog-engine/` (PNG assets), and `studio/index.html` in `plugins/GamelifeHUD`. Missing screens and PNGs from the sibling GamelifeUI folder are copied on startup without overwriting. Old drawn/ dialogs are not automatically converted. Open Studio in Chrome/Edge, choose GamelifeHUD folder, save directly, run `/glui publish` (same full HUD reload and pack delivery), `/glui open ID`, `/shop`. `/de` is an alias for `/glui`. One delivered pack `HUDEngine.zip`; `canvas-ui.zip` is intermediate only. Hover is Studio preview only. Shop template `hud-shop` uses real Vault data and server actions; other Studio templates are illustrative. No Folia support for the new main-thread canvas. Previous documentation below is historical and may describe removed Dialog Engine commands.
+
 <div align="center">
 
 <img src=".github/banner.png" alt="HUDEngine — build custom HUDs without client mods" width="100%">

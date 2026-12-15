@@ -9,11 +9,7 @@
     <artifactId>hudengine-shop</artifactId>
     <name>GameLifeHUD Shop</name>
     <dependencies>
-        <dependency>
-            <groupId>ai.resourcepack</groupId><artifactId>dialog-engine-embedded</artifactId><version>0.9.1</version>
-            <scope>provided</scope>
-            <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
-        </dependency>
+        <dependency><groupId>io.github.nacvark</groupId><artifactId>hudengine-ui</artifactId></dependency>
         <dependency><groupId>io.papermc.paper</groupId><artifactId>paper-api</artifactId></dependency>
         <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
     </dependencies>

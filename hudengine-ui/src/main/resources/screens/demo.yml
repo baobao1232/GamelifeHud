@@ -1,0 +1,58 @@
+id: demo
+width: 360
+height: 180
+elements:
+  frame:
+    type: PANEL
+    x: 0
+    y: 0
+    width: 360
+    height: 180
+    color: '#241e19'
+  portrait:
+    type: IMAGE
+    x: 12
+    y: 12
+    width: 68
+    height: 68
+    layer: 1
+    image: portrait.png
+  title:
+    type: TEXT
+    x: 94
+    y: 12
+    width: 250
+    height: 18
+    layer: 2
+    text: Thợ rèn
+    color: '#e9c36a'
+  message:
+    type: TEXT
+    x: 94
+    y: 36
+    width: 250
+    height: 44
+    layer: 2
+    text: Chào bạn! Ta có một nhiệm vụ dành cho con.
+  accept:
+    type: TEXT_BUTTON
+    x: 94
+    y: 92
+    width: 250
+    height: 20
+    layer: 3
+    text: Nhận nhiệm vụ
+    action: accept
+    color: '#ffdf80'
+    hover-color: '#604b29'
+  talk:
+    type: TEXT_BUTTON
+    x: 94
+    y: 118
+    width: 250
+    height: 20
+    layer: 3
+    text: Nói chuyện
+    action: talk
+    color: '#ffdf80'
+    hover-color: '#604b29'

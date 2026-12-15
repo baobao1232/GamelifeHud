@@ -1,17 +1,17 @@
 name: GamelifeHUD
 version: '${project.version}'
 main: io.github.nacvark.hudengine.paper.HudEnginePlugin
-api-version: '1.21'
+api-version: '1.21.8'
 authors: [Gamelife Studio]
 description: Hệ thống HUD phía máy chủ, biên dịch cấu hình thành resource pack và hiển thị thông qua thanh bossbar.
 website: https://github.com/Nacvark/HUDEngine
-folia-supported: true
+folia-supported: false
 
 softdepend: [PlaceholderAPI, MythicMobs, Vault]
 
 commands:
   shop:
-    description: Mở và quản lý cửa hàng bằng Drawn Dialog.
+    description: Mở và quản lý cửa hàng bằng Canvas UI.
     usage: /shop [id|list|edit|create|reload]
     permission: gamelifeshop.use
   gamelifehealthbar:
@@ -19,13 +19,11 @@ commands:
     aliases: [ghb]
     usage: /ghb reload
     permission: gamelifehealthbar.admin
-  dialogengine:
-    description: Quản lý Drawn Dialog nội bộ (/de).
-    usage: /de <list|open|info|edit|pack|reload>
+  glui:
+    description: Quản lý Canvas UI và Studio
     aliases: [de, dialogs]
-  dialogclick:
-    description: Secure callback for built-in drawn Dialog buttons.
-    usage: /dialogclick
+    usage: /glui <list|open|create|edit|publish|studio>
+    permission: gamelifeui.admin
   hudengine:
     description: Quản lý HUD của người chơi
     usage: /hudengine toggle [player] | show <hud> [player] | hide <hud> [player] | reset [player] | list [player] | reload
@@ -41,30 +39,7 @@ permissions:
   gamelifehealthbar.admin:
     description: Reload thanh máu và resource pack GameLifeHUD.
     default: op
-  dialogengine.admin:
-    description: Quản lý tất cả Dialog trong GamelifeHUD
-    default: op
-    children:
-      dialogengine.list: true
-      dialogengine.open: true
-      dialogengine.open.others: true
-      dialogengine.info: true
-      dialogengine.edit: true
-      dialogengine.pack: true
-      dialogengine.reload: true
-  dialogengine.list:
-    default: op
-  dialogengine.open:
-    default: op
-  dialogengine.open.others:
-    default: op
-  dialogengine.info:
-    default: op
-  dialogengine.edit:
-    default: op
-  dialogengine.pack:
-    default: op
-  dialogengine.reload:
+  gamelifeui.admin:
     default: op
   hudengine.*:
     description: Toàn bộ quyền của GamelifeHUD

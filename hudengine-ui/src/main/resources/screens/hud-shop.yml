@@ -1,0 +1,282 @@
+id: hud-shop
+width: 360
+height: 216
+elements:
+  frame:
+    type: PANEL
+    x: 0
+    y: 0
+    width: 360
+    height: 216
+    layer: 0
+    color: "#1c2925"
+  header:
+    type: PANEL
+    x: 0
+    y: 0
+    width: 360
+    height: 27
+    layer: 1
+    color: "#354e3b"
+  title:
+    type: TEXT
+    x: 9
+    y: 0
+    width: 315
+    height: 27
+    layer: 2
+    color: "#f1d182"
+    text: "{shop_title}"
+  exit:
+    type: TEXT_BUTTON
+    x: 333
+    y: 0
+    width: 27
+    height: 27
+    layer: 3
+    color: "#ffffff"
+    text: "X"
+    action: exit
+  category:
+    type: TEXT
+    x: 45
+    y: 27
+    width: 180
+    height: 18
+    layer: 2
+    color: "#f1d182"
+    text: "{shop_category}"
+  cat-prev:
+    type: TEXT_BUTTON
+    x: 9
+    y: 27
+    width: 27
+    height: 18
+    layer: 3
+    color: "#ffffff"
+    text: "<"
+    action: cat-prev
+  cat-next:
+    type: TEXT_BUTTON
+    x: 225
+    y: 27
+    width: 27
+    height: 18
+    layer: 3
+    color: "#ffffff"
+    text: ">"
+    action: cat-next
+  page:
+    type: TEXT
+    x: 270
+    y: 27
+    width: 90
+    height: 18
+    layer: 2
+    color: "#ffffff"
+    text: "{shop_page}"
+  balance:
+    type: TEXT
+    x: 9
+    y: 45
+    width: 342
+    height: 18
+    layer: 2
+    color: "#e8c678"
+    text: "Tien: {shop_balance}"
+  row-bg-0:
+    type: PANEL
+    x: 9
+    y: 63
+    width: 342
+    height: 18
+    layer: 1
+    color: "#293a31"
+  row-0:
+    type: TEXT
+    x: 9
+    y: 63
+    width: 342
+    height: 18
+    layer: 3
+    color: "#ffffff"
+    text: "{shop_row0}"
+    action: row-0
+  row-bg-1:
+    type: PANEL
+    x: 9
+    y: 81
+    width: 342
+    height: 18
+    layer: 1
+    color: "#31463b"
+  row-1:
+    type: TEXT
+    x: 9
+    y: 81
+    width: 342
+    height: 18
+    layer: 3
+    color: "#ffffff"
+    text: "{shop_row1}"
+    action: row-1
+  row-bg-2:
+    type: PANEL
+    x: 9
+    y: 99
+    width: 342
+    height: 18
+    layer: 1
+    color: "#293a31"
+  row-2:
+    type: TEXT
+    x: 9
+    y: 99
+    width: 342
+    height: 18
+    layer: 3
+    color: "#ffffff"
+    text: "{shop_row2}"
+    action: row-2
+  row-bg-3:
+    type: PANEL
+    x: 9
+    y: 117
+    width: 342
+    height: 18
+    layer: 1
+    color: "#31463b"
+  row-3:
+    type: TEXT
+    x: 9
+    y: 117
+    width: 342
+    height: 18
+    layer: 3
+    color: "#ffffff"
+    text: "{shop_row3}"
+    action: row-3
+  row-bg-4:
+    type: PANEL
+    x: 9
+    y: 135
+    width: 342
+    height: 18
+    layer: 1
+    color: "#293a31"
+  row-4:
+    type: TEXT
+    x: 9
+    y: 135
+    width: 342
+    height: 18
+    layer: 3
+    color: "#ffffff"
+    text: "{shop_row4}"
+    action: row-4
+  row-bg-5:
+    type: PANEL
+    x: 9
+    y: 153
+    width: 342
+    height: 18
+    layer: 1
+    color: "#31463b"
+  row-5:
+    type: TEXT
+    x: 9
+    y: 153
+    width: 342
+    height: 18
+    layer: 3
+    color: "#ffffff"
+    text: "{shop_row5}"
+    action: row-5
+  prev:
+    type: TEXT_BUTTON
+    x: 9
+    y: 171
+    width: 45
+    height: 18
+    layer: 3
+    color: "#ffffff"
+    text: "<"
+    action: prev
+  next:
+    type: TEXT_BUTTON
+    x: 54
+    y: 171
+    width: 45
+    height: 18
+    layer: 3
+    color: "#ffffff"
+    text: ">"
+    action: next
+  quantity:
+    type: TEXT
+    x: 108
+    y: 171
+    width: 54
+    height: 18
+    layer: 2
+    color: "#f1d182"
+    text: "x{shop_quantity}"
+  qty-1:
+    type: TEXT_BUTTON
+    x: 162
+    y: 171
+    width: 36
+    height: 18
+    layer: 3
+    color: "#ffffff"
+    text: "x1"
+    action: qty-1
+  qty-10:
+    type: TEXT_BUTTON
+    x: 198
+    y: 171
+    width: 36
+    height: 18
+    layer: 3
+    color: "#ffffff"
+    text: "x10"
+    action: qty-10
+  qty-64:
+    type: TEXT_BUTTON
+    x: 234
+    y: 171
+    width: 36
+    height: 18
+    layer: 3
+    color: "#ffffff"
+    text: "x64"
+    action: qty-64
+  buy:
+    type: TEXT_BUTTON
+    x: 270
+    y: 171
+    width: 45
+    height: 18
+    layer: 3
+    color: "#9dea8b"
+    text: "MUA"
+    action: buy
+  sell:
+    type: TEXT_BUTTON
+    x: 315
+    y: 171
+    width: 45
+    height: 18
+    layer: 3
+    color: "#ffc98a"
+    text: "BAN"
+    action: sell
+  status:
+    type: TEXT
+    x: 9
+    y: 189
+    width: 342
+    height: 27
+    layer: 2
+    color: "#e8c678"
+    text: "{shop_status}"

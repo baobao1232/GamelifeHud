@@ -1,8 +1,5 @@
 package com.gamelife.shop;
 
-import ai.resourcepack.dialogs.api.ClickContext;
-import ai.resourcepack.dialogs.api.DialogEngine;
-import ai.resourcepack.dialogs.api.DialogEngineAPI;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -48,7 +45,7 @@ import java.util.stream.Stream;
  * One plugin, one resource pack. No inventory GUI or GLCanvas.
  */
 public final class ShopService implements CommandExecutor, TabCompleter, Listener {
-    private static final String DIALOG = "gamelifeshop:main";
+    private static final String DIALOG = "hud-shop";
     private static final int PAGE_SIZE = 6;
     private static final Set<Integer> QUANTITIES = Set.of(1, 10, 64);
     private static final String USE = "gamelifeshop.use";
@@ -57,38 +54,10 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
     private final Map<UUID, Session> sessions = new ConcurrentHashMap<>();
     private final Set<UUID> trading = ConcurrentHashMap.newKeySet();
     private volatile Map<String, Store> stores = Map.of();
-    private DialogEngineAPI dialogs;
+    private final vn.gamelife.ui.GamelifeUI dialogs;
 
-    public ShopService(JavaPlugin plugin) {
-        this.plugin = plugin;
-    }
-
-    /**
-     * Called BEFORE the embedded Dialog Engine loads, so it sees the shop on the first boot.
-     * Never replace a server owner's edited YAML, built dialog or asset files.
-     */
-    public static void installDrawn(JavaPlugin plugin) throws IOException {
-        Path dir = plugin.getDataFolder().toPath().resolve("drawn/gamelifeshop/main");
-        Files.createDirectories(dir);
-        for (String name : List.of("dialog.yml", "dialogs.json")) {
-            Path dest = dir.resolve(name);
-            if (Files.exists(dest)) continue;
-            try (InputStream in = plugin.getResource("drawn/gamelifeshop/main/" + name)) {
-                if (in == null) throw new IOException("Thiếu resource Shop: " + name);
-                Files.copy(in, dest);
-            }
-        }
-        Path built = dir.resolve(".built");
-        if (!Files.exists(built)) {
-            try {
-                byte[] data = Files.readString(dir.resolve("dialog.yml"), StandardCharsets.UTF_8)
-                        .replace("\r\n", "\n").getBytes(StandardCharsets.UTF_8);
-                byte[] digest = MessageDigest.getInstance("SHA-256").digest(data);
-                Files.writeString(built, java.util.HexFormat.of().formatHex(digest));
-            } catch (Exception ex) {
-                throw new IOException("Không thể lập chỉ mục Dialog Shop", ex);
-            }
-        }
+    public ShopService(JavaPlugin plugin,vn.gamelife.ui.GamelifeUI dialogs) {
+        this.plugin=plugin;this.dialogs=dialogs;
     }
 
     public void start() {
@@ -99,14 +68,8 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
             command.setTabCompleter(this);
         }
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
-        if (DialogEngine.isEnabled()) {
-            dialogs = DialogEngine.api();
-            dialogs.registerPlaceholders(plugin, "shop_", (viewer, context, key) -> placeholder(viewer, key));
-            dialogs.registerAction(plugin, "gshop", this::handleAction);
-            plugin.getLogger().info("Shop V1 đã khởi động: " + stores.size() + " cửa hàng, giao diện " + DIALOG + ".");
-        } else {
-            plugin.getLogger().warning("Shop V1: Dialog Engine tích hợp chưa chạy, /shop chưa thể mở giao diện.");
-        }
+        for(String key:List.of("title","category","page","balance","selected","buy","sell","quantity","status","row0","row1","row2","row3","row4","row5"))
+            dialogs.playerData().register("shop_"+key,p->placeholder(p,key));
     }
 
     public void reload() {
@@ -118,7 +81,7 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
                 sessions.remove(player.getUniqueId());
                 continue;
             }
-            if (dialogs.current(player).filter(dialogFor(session.storeId)::equals).isPresent()) dialogs.refresh(player);
+            // Next click/open reads the reloaded catalog.
         }
     }
 
@@ -126,10 +89,7 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
         sessions.clear();
         trading.clear();
         org.bukkit.event.HandlerList.unregisterAll(this);
-        if (dialogs != null) {
-            dialogs.unregister(plugin);
-            dialogs = null;
-        }
+
     }
 
     @EventHandler
@@ -155,7 +115,7 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
             if (!admin(sender)) return true;
             if (!(sender instanceof Player player)) { say(sender, "Hãy mở trình chỉnh sửa trong game."); return true; }
             String id = args.length > 1 ? args[1] : "general";
-            Bukkit.dispatchCommand(player, "de edit " + dialogFor(id));
+            say(player, "Mở plugins/GamelifeHUD/studio/index.html; menu: "+dialogFor(id));
             return true;
         }
         if (args.length > 0 && args[0].equalsIgnoreCase("create")) {
@@ -166,7 +126,7 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
             }
             String id = args[1].toLowerCase(Locale.ROOT);
             Path file = plugin.getDataFolder().toPath().resolve("shops").resolve(id + ".yml");
-            Path dir = plugin.getDataFolder().toPath().resolve("drawn/gamelifeshop").resolve(id);
+            Path dir = plugin.getDataFolder().toPath().resolve("screens/shop-"+id+".yml");
             if (id.equals("main") || Files.exists(file) || Files.exists(dir)) { say(sender, "Cửa hàng hoặc Dialog đã tồn tại."); return true; }
             try {
                 String sample = resourceText("shops/general.yml");
@@ -174,11 +134,10 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
                         .replaceFirst("(?m)^name: .*", "name: \"Cửa hàng " + id + "\"");
                 Files.createDirectories(file.getParent());
                 Files.writeString(file, sample, StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE_NEW);
-                Files.createDirectory(dir);
-                Files.writeString(dir.resolve("dialog.yml"), resourceText("drawn/gamelifeshop/main/dialog.yml"), StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE_NEW);
+                Files.writeString(dir, resourceText("screens/hud-shop.yml").replaceFirst("(?m)^id: hud-shop$", "id: shop-"+id), StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE_NEW);
                 loadStores();
-                if (dialogs != null) dialogs.reload();
-                say(sender, "Chỉnh giao diện: /de edit gamelifeshop:" + id + " rồi Send to server và /hud reload.");
+                dialogs.publishMenus();
+                say(sender, "Chỉnh giao diện shop-"+id+" trong Studio, rồi /glui publish.");
                 say(sender, "Đã tạo shops/" + id + ".yml. Sử dụng /shop " + id + ".");
             } catch (Exception ex) {
                 say(sender, "Không tạo được cửa hàng: " + ex.getMessage());
@@ -187,7 +146,7 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
         }
         if (!(sender instanceof Player player)) { say(sender, "Lệnh này dành cho người chơi."); return true; }
         if (!player.hasPermission(USE)) { say(player, "Bạn không có quyền dùng cửa hàng."); return true; }
-        if (dialogs == null) { say(player, "Dialog Engine chưa sẵn sàng."); return true; }
+        if (dialogs == null) { say(player, "Canvas UI chưa sẵn sàng."); return true; }
         String id = args.length == 0 ? "general" : args[0].toLowerCase(Locale.ROOT);
         open(player, id);
         return true;
@@ -211,8 +170,10 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
     }
 
     private String dialogFor(String id) {
-        if (id.matches("[a-z0-9_-]{1,32}") && Files.isRegularFile(plugin.getDataFolder().toPath().resolve("drawn/gamelifeshop").resolve(id).resolve("dialog.yml"))) return "gamelifeshop:" + id;
-        return DIALOG;
+        String custom="shop-"+id;return dialogs.hasScreen(custom)?custom:DIALOG;
+    }
+    private void refresh(Player player,Session session){
+        dialogs.open(plugin,player,dialogFor(session.storeId),action->handleAction(player,action));
     }
 
     private void open(Player player, String id) {
@@ -224,20 +185,21 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
         }
         Session session = new Session(id);
         sessions.put(player.getUniqueId(), session);
-        if (!dialogs.open(player, dialogFor(id))) {
-            sessions.remove(player.getUniqueId());
-            say(player, "Không mở được " + DIALOG + ". Kiểm tra /de list và /de reload.");
-        }
+        try{refresh(player,session);}catch(RuntimeException ex){sessions.remove(player.getUniqueId());say(player,"Không mở được Canvas Shop: "+ex.getMessage());}
     }
 
-    private void handleAction(ClickContext context, String argument) {
-        Player player = context.viewer();
+    private void handleAction(Player player,String action) {
+        String argument=switch(action){
+            case "cat-prev" -> "category prev";case "cat-next" -> "category next";
+            case "prev" -> "page prev";case "next" -> "page next";case "exit" -> "close";
+            default -> action.startsWith("row-")?"select "+action.substring(4):action.startsWith("qty-")?"quantity "+action.substring(4):action;
+        };
         if (!player.hasPermission(USE)) return;
         Session session = sessions.get(player.getUniqueId());
-        if (session == null || !dialogFor(session.storeId).equals(context.dialogId())) return;
+        if (session == null || !dialogs.isOpen(player,dialogFor(session.storeId))) return;
         Store store = stores.get(session.storeId);
         if (store == null || (!store.permission.isBlank() && !player.hasPermission(store.permission))) {
-            context.close();
+            dialogs.close(plugin,player);
             sessions.remove(player.getUniqueId());
             return;
         }
@@ -245,7 +207,7 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
         String op = parts.length > 0 ? parts[0] : "";
         String value = parts.length > 1 ? parts[1] : "";
         Category category = category(store, session);
-        if (category == null) { session.status = "Cửa hàng chưa có hàng."; context.refresh(); return; }
+        if (category == null) { session.status = "Cửa hàng chưa có hàng."; refresh(player,session); return; }
         switch (op) {
             case "category" -> {
                 session.category = Math.floorMod(session.category + ("next".equals(value) ? 1 : -1), store.categories.size());
@@ -282,10 +244,10 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
                 try { trade(player, store, session, "buy".equals(op)); }
                 finally { trading.remove(player.getUniqueId()); }
             }
-            case "close" -> { sessions.remove(player.getUniqueId()); context.close(); return; }
+            case "close" -> { sessions.remove(player.getUniqueId()); dialogs.close(plugin,player); return; }
             default -> { return; }
         }
-        context.refresh();
+        refresh(player,session);
     }
 
     private void trade(Player player, Store store, Session session, boolean buying) {

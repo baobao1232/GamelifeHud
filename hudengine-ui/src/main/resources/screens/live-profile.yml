@@ -1,0 +1,14 @@
+id: live-profile
+width: 360
+height: 180
+elements:
+  frame: {type: PANEL, x: 0, y: 0, width: 360, height: 180, color: '#241e19'}
+  title: {type: TEXT, x: 18, y: 9, width: 324, height: 18, layer: 1, text: 'THÔNG TIN NHÂN VẬT', color: '#ffd700'}
+  name: {type: TEXT, x: 18, y: 36, width: 324, height: 18, layer: 2, text: 'Tên: {player}'}
+  level: {type: TEXT, x: 18, y: 63, width: 324, height: 18, layer: 2, text: 'Level: {level}'}
+  health: {type: TEXT, x: 18, y: 90, width: 324, height: 18, layer: 2, text: 'HP: {health}'}
+  refresh: {type: TEXT_BUTTON, x: 18, y: 135, width: 153, height: 27, layer: 3, text: 'Cập nhật', action: refresh}
+  exit: {type: TEXT_BUTTON, x: 189, y: 135, width: 153, height: 27, layer: 3, text: 'Đóng', action: exit}
+actions:
+  refresh: {type: REFRESH}
+  exit: {type: CLOSE}

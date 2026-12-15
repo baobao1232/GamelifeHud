@@ -51,7 +51,7 @@
     <modules>
         <module>hudengine-api</module>
         <module>hudengine-core</module>
-        <module>hudengine-dialog</module>
+        <module>hudengine-ui</module>
         <module>hudengine-healthbar</module>
         <module>hudengine-shop</module>
         <module>hudengine-paper</module>
@@ -73,7 +73,7 @@
           removed — is covered by the api-compatibility job, which rebuilds against
           paper.newest.version.
         -->
-        <paper.version>1.21.4-R0.1-SNAPSHOT</paper.version>
+        <paper.version>1.21.8-R0.1-SNAPSHOT</paper.version>
         <paper.newest.version>26.1.2.build.74-stable</paper.newest.version>
         <junit.version>5.11.4</junit.version>
 
@@ -120,6 +120,7 @@
                 <artifactId>hudengine-shop</artifactId>
                 <version>${project.version}</version>
             </dependency>
+            <dependency><groupId>io.github.nacvark</groupId><artifactId>hudengine-ui</artifactId><version>${project.version}</version></dependency>
 
             <dependency>
                 <groupId>io.papermc.paper</groupId>

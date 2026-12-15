@@ -1,8 +1,0 @@
-.gradle/
-build/
-.idea/
-*.iml
-out/
-
-# The Folia jar the integration session downloads. Large, and reproducible.
-integration/.cache/

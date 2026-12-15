@@ -1,0 +1,29 @@
+id: flow-demo
+width: 360
+height: 180
+layout:
+  type: COLUMN
+  pad: 9
+  gap: 9
+  color: '#241e19'
+  children:
+    - type: TEXT
+      id: title
+      align: CENTER
+      text: Bố cục tự động
+      color: '#ffd700'
+    - type: GRID
+      columns: 3
+      gap: 9
+      children:
+        - {type: TEXT_BUTTON, id: a, text: 'Ô 1', action: a}
+        - {type: TEXT_BUTTON, id: b, text: 'Ô 2', action: b}
+        - {type: TEXT_BUTTON, id: c, text: 'Ô 3', action: c}
+    - type: ROW
+      gap: 9
+      children:
+        - {type: TEXT_BUTTON, id: exit, text: 'Đóng', action: exit}
+        - {type: TEXT_BUTTON, id: talk, text: 'Nói chuyện', action: talk}
+actions:
+  exit: {type: CLOSE}
+  talk: {type: MESSAGE, value: 'Xin chào'}

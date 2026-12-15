@@ -46,13 +46,14 @@ public final class HudEnginePlugin extends JavaPlugin {
     private SkinFaces skins;
     private HudService service;
     private PackDelivery delivery;
-    private EmbeddedDialogs embeddedDialogs;
+    private vn.gamelife.ui.GamelifeUI canvasUI;
     private ShopService shopService;
     private MobBarService mobBarService;
     private HealthBarService kongHealthBars;
     private HudPackCompiler.MobBars lastMobBars;
     /** Where the last successful compile wrote the pack, so delivery can pick it up after a reload. */
     private Path lastPack;
+    private boolean lastReloadSuccessful;
 
     @Override
     public void onEnable() {
@@ -74,15 +75,9 @@ public final class HudEnginePlugin extends JavaPlugin {
         // Registered before anything can fail, so a server whose config does not compile can still
         // run /hudengine reload after fixing it instead of having to restart.
         registerCommand();
-        // Shop's built-in drawn document must exist before Dialog Engine scans drawn/.
-        try {
-            ShopService.installDrawn(this);
-        } catch (java.io.IOException ex) {
-            getLogger().log(java.util.logging.Level.SEVERE, "Không thể cài giao diện Shop mẫu", ex);
-        }
-        // Dialog runtime from the forked source lives in this JAR, not another plugin.
-        embeddedDialogs = EmbeddedDialogs.start(this);
-        shopService = new ShopService(this);
+        canvasUI = new vn.gamelife.ui.GamelifeUI(this, () -> {reload();return lastReloadSuccessful;});
+        try { canvasUI.start(); } catch(java.io.IOException ex) { getLogger().log(java.util.logging.Level.SEVERE,"Canvas UI startup failed",ex); return; }
+        shopService = new ShopService(this,canvasUI);
         shopService.start();
 
         Compiled.Pack pack;
@@ -175,7 +170,7 @@ public final class HudEnginePlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         if (shopService != null) shopService.stop();
-        if (embeddedDialogs != null) embeddedDialogs.stop();
+        if (canvasUI != null) canvasUI.stop();
         if (delivery != null) {
             delivery.stop();
         }
@@ -193,7 +188,7 @@ public final class HudEnginePlugin extends JavaPlugin {
         }
     }
 
-    EmbeddedDialogs embeddedDialogs() { return embeddedDialogs; }
+    public vn.gamelife.ui.GamelifeUI canvasUI() { return canvasUI; }
 
     /* ---------------- accessors ---------------- */
 
@@ -223,18 +218,19 @@ public final class HudEnginePlugin extends JavaPlugin {
      * @return lines to show whoever asked for the reload
      */
     public List<Component> reload() {
+        lastReloadSuccessful=false;
         reloadConfig();
         messages = Messages.load(this, getConfig().getString("language", "en"));
         if (compass != null) {
             applyCompassSettings();
         }
         try {
-            if (embeddedDialogs != null) embeddedDialogs.reload();
             if (shopService != null) shopService.reload();
             Compiled.Pack pack = compile();
             if (service == null) {
                 // The engine never started, so this reload is what brings it up.
                 startEngine(pack);
+                lastReloadSuccessful=true;
                 return List.of(messages.prefixed("command.reloaded"));
             }
             service.swap(pack, defaultHuds(pack));
@@ -253,6 +249,7 @@ public final class HudEnginePlugin extends JavaPlugin {
                 log.warn("Resource pack delivery is disabled or failed to start; pack was built but not sent.");
             }
             getServer().getPluginManager().callEvent(new HudsReloadedEvent(service.availableHuds()));
+            lastReloadSuccessful=true;
             return List.of(messages.prefixed("command.reloaded"));
         } catch (ConfigurationException e) {
             log.error(messages.plain("console.reload-failed"), null);
@@ -303,7 +300,7 @@ public final class HudEnginePlugin extends JavaPlugin {
 
         // The server sends ONE pack: fold the internal Drawn Dialog resources
         // into the HUD zip before its atomic publish.
-        if (embeddedDialogs != null) embeddedDialogs.mergeInto(staging);
+        if (canvasUI != null) canvasUI.compileInto(staging);
         if (config.getBoolean("kong-healthbar.enabled", true)) {
             HealthBarAssets.mergeInto(staging, data,
                     config.getInt("kong-healthbar.bar.frames", 10),

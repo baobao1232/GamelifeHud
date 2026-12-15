@@ -34,31 +34,6 @@ jobs:
           server-username: CENTRAL_TOKEN_USERNAME
           server-password: CENTRAL_TOKEN_PASSWORD
 
-      - name: Checkout forked Dialog Engine
-        if: ${{ hashFiles('hudengine-dialog/pom.xml') == '' }}
-        uses: actions/checkout@v4
-        with:
-          repository: baobao1232/dialog-engine
-          ref: main
-          path: .external/dialog-engine
-
-      - name: Set up Gradle
-        if: ${{ hashFiles('hudengine-dialog/pom.xml') == '' }}
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Build and install embedded Dialog Engine
-        if: ${{ hashFiles('hudengine-dialog/pom.xml') == '' }}
-        run: |
-          cd .external/dialog-engine
-          chmod +x gradlew
-          ./gradlew --no-daemon shadowJar
-          cd ../..
-          mvn --batch-mode --no-transfer-progress \
-            org.apache.maven.plugins:maven-install-plugin:3.1.2:install-file \
-            -Dfile=.external/dialog-engine/build/libs/dialog-engine-0.9.1.jar \
-            -DgroupId=ai.resourcepack -DartifactId=dialog-engine-embedded \
-            -Dversion=0.9.1 -Dpackaging=jar
-
       - name: Work out the version
         id: version
         run: |
