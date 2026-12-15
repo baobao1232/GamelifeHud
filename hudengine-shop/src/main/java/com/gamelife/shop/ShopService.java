@@ -264,8 +264,9 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
             session.status = "Vật phẩm này không hỗ trợ giao dịch.";
             return;
         }
-        Vault vault = Vault.detect();
-        if (vault == null) { session.status = "Cần Vault và plugin Economy để mua bán."; return; }
+        Economy vault = economy(store);
+        if (vault == null) { session.status = "Economy của cửa hàng chưa khả dụng."; return; }
+        if (!vault.validAmount(total)) { session.status = "Số tiền không hợp lệ với loại tiền này."; return; }
         PlayerInventory inv = player.getInventory();
         ItemStack stack = new ItemStack(product.material, qty);
         if (buying) {
@@ -352,8 +353,8 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
             case "category" -> category == null ? "Trống" : category.name;
             case "page" -> category == null ? "1/1" : (session.page + 1) + "/" + Math.max(1, (category.products.size() + PAGE_SIZE - 1) / PAGE_SIZE);
             case "balance" -> {
-                Vault vault = Vault.detect();
-                yield vault == null ? "Chưa kết nối Vault" : money(vault.balance(player));
+                Economy vault = economy(store);
+                yield vault == null ? "Economy chưa khả dụng" : money(vault.balance(player));
             }
             case "selected" -> current == null ? "Chưa chọn" : current.name;
             case "buy" -> current == null || current.buy <= 0 ? "Không bán" : money(current.buy * session.quantity);
@@ -412,7 +413,7 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
                             categories.add(new Category(section.getString("name", catId), List.copyOf(products)));
                         }
                         loaded.put(id, new Store(id, cfg.getString("name", id),
-                                cfg.getString("permission", ""), List.copyOf(categories)));
+                                cfg.getString("permission", ""), cfg.getString("economy", "vault").toLowerCase(Locale.ROOT), List.copyOf(categories)));
                     } catch (Exception ex) {
                         plugin.getLogger().warning("Lỗi đọc cửa hàng " + file + ": " + ex.getMessage());
                     }
@@ -445,7 +446,7 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
 
     private record Product(Material material, String name, double buy, double sell) {}
     private record Category(String name, List<Product> products) {}
-    private record Store(String id, String name, String permission, List<Category> categories) {}
+    private record Store(String id, String name, String permission, String economy, List<Category> categories) {}
 
     private static final class Session {
         private final String storeId;
@@ -461,7 +462,52 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
      * Dynamically discovers Vault to avoid a hard dependency on an external
      * artifact at build time. All money operations run in the player's click context.
      */
-    private static final class Vault {
+
+    private interface Economy {
+        double balance(Player player);
+        boolean withdraw(Player player,double amount);
+        boolean deposit(Player player,double amount);
+        default boolean validAmount(double amount){return Double.isFinite(amount)&&amount>0;}
+    }
+    private static Economy economy(Store store){
+        return switch(store.economy){
+            case "vault" -> Vault.detect();
+            case "playerpoints" -> Points.detect();
+            default -> null;
+        };
+    }
+    /** PlayerPoints amounts are integers; reject fractional prices instead of rounding. */
+    private static final class Points implements Economy {
+        private final Object api;
+        private final Method look,take,give;
+        private Points(Object api)throws ReflectiveOperationException{
+            this.api=api;
+            Class<?> type=api.getClass();
+            look=type.getMethod("look",UUID.class);
+            take=type.getMethod("take",UUID.class,int.class);
+            give=type.getMethod("give",UUID.class,int.class);
+        }
+        static Points detect(){
+            var plugin=Bukkit.getPluginManager().getPlugin("PlayerPoints");
+            if(plugin==null||!plugin.isEnabled())return null;
+            try{return new Points(plugin.getClass().getMethod("getAPI").invoke(plugin));}
+            catch(ReflectiveOperationException|RuntimeException|LinkageError ex){return null;}
+        }
+        public boolean validAmount(double amount){return Double.isFinite(amount)&&amount>0&&amount<=Integer.MAX_VALUE&&amount==Math.rint(amount);}
+        public double balance(Player player){
+            try{return ((Number)look.invoke(api,player.getUniqueId())).doubleValue();}
+            catch(ReflectiveOperationException|RuntimeException ex){return 0;}
+        }
+        private boolean transact(Method method,Player player,double amount){
+            if(!validAmount(amount))return false;
+            try{return Boolean.TRUE.equals(method.invoke(api,player.getUniqueId(),(int)amount));}
+            catch(ReflectiveOperationException|RuntimeException ex){return false;}
+        }
+        public boolean withdraw(Player player,double amount){return transact(take,player,amount);}
+        public boolean deposit(Player player,double amount){return transact(give,player,amount);}
+    }
+
+    private static final class Vault implements Economy {
         private final Object economy;
         private final Method balance;
         private final Method withdraw;
@@ -488,13 +534,13 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
             }
         }
 
-        double balance(Player player) {
+        public double balance(Player player) {
             try { return ((Number) balance.invoke(economy, player)).doubleValue(); }
             catch (Exception ex) { return 0D; }
         }
 
-        boolean withdraw(Player player, double amount) { return transact(withdraw, player, amount); }
-        boolean deposit(Player player, double amount) { return transact(deposit, player, amount); }
+        public boolean withdraw(Player player, double amount) { return transact(withdraw, player, amount); }
+        public boolean deposit(Player player, double amount) { return transact(deposit, player, amount); }
 
         private boolean transact(Method method, Player player, double amount) {
             try { return Boolean.TRUE.equals(success.invoke(method.invoke(economy, player, amount))); }
