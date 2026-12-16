@@ -293,10 +293,12 @@ if(remote){
    const h=hudDefs[activeHud];
    if(!h)throw Error('HUD đang chỉnh sửa không tồn tại.');
    if(!h.layouts.some(x=>x.name===activeLayout))h.layouts.push({name:activeLayout,x:50,y:50});
-   // Save the in-editor draft first, then publish it so the runtime test uses this exact revision.
-   await remoteApi('hud/'+encodeURIComponent(activeHud),'PUT',hudYaml());
-   await remoteApi('layout/'+encodeURIComponent(activeLayout),'PUT',layoutYaml());
-   status('Đang cập nhật HUD nháp để test...');
+   // Save every HUD and every layout as its own YAML file before publishing.
+   // Each file contains only its own root key, preventing duplicate definitions on the host.
+   const hudIds=Object.keys(hudDefs),layoutIds=Object.keys(layoutDefs);
+   for(const id of hudIds)await remoteApi('hud/'+encodeURIComponent(id),'PUT',hudYaml(id));
+   for(const id of layoutIds)await remoteApi('layout/'+encodeURIComponent(id),'PUT',layoutYaml(id));
+   status('Đã lưu '+hudIds.length+' HUD và '+layoutIds.length+' layout. Đang Publish bản test...');
    await remoteApi('publish','POST');
    const durationRaw=prompt('Thời gian test HUD (giây, 1–300):','15');
    if(durationRaw===null)return;
@@ -550,8 +552,8 @@ function hudApplyPreset(key){
 }
 function hudDefault(){return {name:'status',x:2,y:78,layouts:[{name:'status',x:2,y:78}]}}
 function layoutDefault(name){return {name,x:0,y:0,images:[],texts:[],heads:[],compasses:[]}}
-function hudYaml(){const h=hudDefs[activeHud];if(!h)throw Error('Không có HUD đang chọn.');return activeHud+':\n  layouts:\n'+h.layouts.map((l,i)=>'    '+(i+1)+':\n      name: '+l.name+'\n      x: '+l.x+'\n      y: '+l.y).join('\n')+'\n'}
-function layoutYaml(){const v=layoutDefs[activeLayout];if(!v)throw Error('Không có layout đang chọn.');let q=[activeLayout+':','  x: '+(v.x||0),'  y: '+(v.y||0)];for(const type of ['images','texts','heads','compasses'])if(v[type]?.length){q.push('  '+type+':');v[type].forEach((e,i)=>{q.push('    '+(i+1)+':');for(const [k,val] of Object.entries(e))if(val!==undefined&&val!==''&&val!==null)q.push('      '+k+': '+(typeof val==='string'?JSON.stringify(val):val))})}return q.join('\n')+'\n'}
+function hudYaml(id=activeHud){const h=hudDefs[id];if(!h)throw Error('Không có HUD '+id+'.');let q=[id+':','  layouts:'];h.layouts.forEach((l,i)=>q.push('    '+(i+1)+':','      name: '+l.name,'      x: '+l.x,'      y: '+l.y));return q.join('\n')+'\n'}
+function layoutYaml(id=activeLayout){const v=layoutDefs[id];if(!v)throw Error('Không có layout '+id+'.');let q=[id+':','  x: '+(v.x||0),'  y: '+(v.y||0)];for(const type of ['images','texts','heads','compasses'])if(v[type]?.length){q.push('  '+type+':');v[type].forEach((e,i)=>{q.push('    '+(i+1)+':');for(const [k,val] of Object.entries(e))if(val!==undefined&&val!==''&&val!==null)q.push('      '+k+': '+(typeof val==='string'?JSON.stringify(val):val))})}return q.join('\n')+'\n'}
 function hudParse(raw){let result={},current='',layout=null;for(const line of raw.split(/\r?\n/)){let m=line.match(/^([a-z0-9_-]+):\s*$/);if(m){current=m[1];result[current]={layouts:[]};layout=null;continue}m=line.match(/^\s*name:\s*([a-z0-9_-]+)/);if(m&&current){layout={name:m[1],x:0,y:0};result[current].layouts.push(layout);continue}m=line.match(/^\s*x:\s*(-?[\d.]+)/);if(m&&layout){layout.x=Number(m[1]);continue}m=line.match(/^\s*y:\s*(-?[\d.]+)/);if(m&&layout)layout.y=Number(m[1])}return result}
 function layoutParse(raw){let result={},key='',section='',node=null;for(const line of raw.split(/\r?\n/)){let m=line.match(/^([a-z0-9_-]+):\s*$/);if(m){key=m[1];result[key]=layoutDefault(key);section='';node=null;continue}m=line.match(/^  (images|texts|heads|compasses):\s*$/);if(m){section=m[1];continue}m=line.match(/^    \d+:\s*$/);if(m&&key&&section){node={};result[key][section].push(node);continue}m=line.match(/^      ([a-z-]+):\s*(.*)$/);if(m&&node){let val=m[2].trim();try{val=JSON.parse(val)}catch{}node[m[1]]= /^-?\d+(?:\.\d+)?$/.test(val)?Number(val):val}}return result}
 function hudRender(){
