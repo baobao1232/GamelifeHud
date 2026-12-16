@@ -50,6 +50,8 @@ final class StudioHttp {
             if(!requests.tryAcquire()){reply(x,429,"text/plain","Studio busy");return;}
             try{
                 String route=path.substring("/studio/api/".length());
+                if(method.equals("GET")&&route.equals("images")){json(x,main(()->listYaml("images")));return;}
+                if(route.startsWith("image/")){String id=route.substring(6);checkId(id);Path file=root.resolve("images").resolve(id+".yml").normalize();if(!file.startsWith(root.resolve("images")))throw new IllegalArgumentException("Invalid image path");if(method.equals("GET")){json(x,main(()->readYaml(file)));return;}}
                 if(method.equals("GET")&&route.equals("huds")){
                     json(x,main(()->listYaml("huds")));return;
                 }
