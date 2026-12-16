@@ -86,6 +86,8 @@ final class PackDelivery implements Listener {
     private volatile String hash = "";
     private volatile boolean ready;
     private final java.util.Map<UUID, Integer> recoveryAttempts = new java.util.HashMap<>();
+    private final java.util.Map<UUID, String> loadedHashes = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Map<UUID, Runnable> pendingLoadedActions = new java.util.concurrent.ConcurrentHashMap<>();
 
     private PackDelivery(Plugin plugin, PluginLogger log, Messages messages, FileConfiguration config,
                          PackHost host) {
@@ -150,6 +152,8 @@ final class PackDelivery implements Listener {
     }
 
     void stop() {
+        pendingLoadedActions.clear();
+        loadedHashes.clear();
         HandlerList.unregisterAll(this);
         if (host != null) {
             host.stop();
@@ -194,6 +198,25 @@ final class PackDelivery implements Listener {
         }
     }
 
+    /**
+     * Runs an action only after this player has loaded the currently published pack.
+     * Studio previews use this so their display timer does not expire while the client is
+     * still downloading/reloading the resource pack.
+     */
+    void whenLoaded(Player player, Runnable action) {
+        if (player == null || action == null) return;
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            if (!player.isOnline()) return;
+            if (!ready || hash.equals(loadedHashes.get(player.getUniqueId()))) {
+                action.run();
+            } else {
+                pendingLoadedActions.put(player.getUniqueId(), action);
+                log.info("Waiting for GameLifeHUD pack to load before starting HUD preview for "
+                        + player.getName() + " SHA-1=" + hash);
+            }
+        });
+    }
+
     /** Sends the pack, and any extras, as a single request so the player sees one prompt. */
     void send(Player player) {
         if (!ready) {
@@ -233,6 +256,18 @@ final class PackDelivery implements Listener {
         }
         Player target = event.getPlayer();
         log.info("GameLifeHUD pack " + target.getName() + ": " + event.getStatus());
+        if (event.getStatus() == PlayerResourcePackStatusEvent.Status.SUCCESSFULLY_LOADED) {
+            loadedHashes.put(target.getUniqueId(), hash);
+            Runnable action = pendingLoadedActions.remove(target.getUniqueId());
+            if (action != null && target.isOnline()) {
+                log.info("Starting queued HUD preview for " + target.getName()
+                        + " after resource pack loaded.");
+                action.run();
+            }
+        }
+        if (event.getStatus() == PlayerResourcePackStatusEvent.Status.DISCARDED) {
+            loadedHashes.remove(target.getUniqueId());
+        }
         if (event.getStatus() == PlayerResourcePackStatusEvent.Status.DISCARDED
                 && sendOnJoin && ready && target.isOnline()) {
             int attempt = recoveryAttempts.merge(target.getUniqueId(), 1, Integer::sum);
