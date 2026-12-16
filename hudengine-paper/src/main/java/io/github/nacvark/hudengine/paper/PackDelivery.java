@@ -179,6 +179,9 @@ final class PackDelivery implements Listener {
                 host.publish(packFile);
             }
             ready = true;
+            // A previous SUCCESSFULLY_LOADED status belongs to the previous published
+            // revision. Never let that cached status start a preview for this new hash.
+            loadedHashes.clear();
             log.info("Resource pack published: " + packId() + " SHA-1=" + hash);
             recoveryAttempts.clear();
             for (Player player : plugin.getServer().getOnlinePlayers()) {
