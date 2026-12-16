@@ -251,7 +251,36 @@ if(remote){
  $('remoteLoad').onclick=()=>safe(()=>remoteLoad());
  $('remoteLogout').onclick=()=>{studioToken='';status('Đã ngắt kết nối host')};
  $('remoteApply').onclick=()=>safe(async()=>{if(!confirm('Lưu tất cả trang và cập nhật pack cho người chơi đang online?'))return;await remoteSave(project.pages);status('Đang biên dịch pack...');await remoteApi('publish','POST');status('Publish thành công · pack đã được gửi');});
- $('remoteTest').onclick=()=>safe(async()=>{const player=prompt(hudMode?'Tên player online cần xem HUD test':'Tên player online có quyền gamelifeui.admin');if(!player)return;if(hudMode){if(!activeHud)throw Error('Chưa chọn HUD để test');await remoteApi('hud-test','POST',player+'\n'+activeHud);status('Đã bật HUD '+activeHud+' cho '+player+' trong 15 giây')}else{await remoteApi('test','POST',player+'\n'+current().id);status('Đã mở menu đã publish cho '+player)}});
+ $('remoteTest').onclick=()=>safe(async()=>{
+  // Route the single Test button from the editor that is currently active.
+  const editor=hudMode?'hud':'dialog';
+  const page=editor==='dialog'?current():null;
+  const target=editor==='hud'?activeHud:page?.id;
+  if(!target)throw Error(editor==='hud'?'Chưa chọn HUD để test':'Chưa chọn giao diện để test');
+  const player=prompt(editor==='hud'?'Tên player online cần xem HUD test':'Tên player online có quyền gamelifeui.admin');
+  if(!player)return;
+  if(editor==='hud'){
+   if(!remote||!studioToken)throw Error('Kết nối host trước khi test HUD.');
+   const h=hudDefs[activeHud];
+   if(!h)throw Error('HUD đang chỉnh sửa không tồn tại.');
+   if(!h.layouts.some(x=>x.name===activeLayout))h.layouts.push({name:activeLayout,x:50,y:50});
+   // Save the in-editor draft first, then publish it so the runtime test uses this exact revision.
+   await remoteApi('hud/'+encodeURIComponent(activeHud),'PUT',hudYaml());
+   await remoteApi('layout/'+encodeURIComponent(activeLayout),'PUT',layoutYaml());
+   status('Đang cập nhật HUD nháp để test...');
+   await remoteApi('publish','POST');
+   await remoteApi('hud-test','POST',player+'\n'+activeHud);
+   status('Đã test HUD '+activeHud+' của editor hiện tại cho '+player+' trong 15 giây');
+  }else{
+   // Shop, roulette and other screen designs are pages in the dialog editor;
+   // save the currently selected page before opening that page in-game.
+   await remoteSave([page]);
+   status('Đang cập nhật giao diện nháp để test...');
+   await remoteApi('publish','POST');
+   await remoteApi('test','POST',player+'\n'+page.id);
+   status('Đã test giao diện '+page.id+' đang chỉnh sửa cho '+player);
+  }
+ });
  status('Remote Studio · bấm Kết nối host');
 }
 function christmas(){let pages=[],base='christmas',tabNames=['Thể lệ','Nhiệm vụ','Đổi quà'],tabIds=['rules','quests','rewards'];for(let n=0;n<3;n++){let p={id:base+'-'+tabIds[n],width:360,height:216,items:[]};let a=(id,type,x,y,width,height,layer,extra={})=>p.items.push(normalize({id,type,x,y,width,height,layer,...extra})),panel=(id,x,y,w,h,c,l=0)=>a(id,'PANEL',x,y,w,h,l,{color:c}),text=(id,x,y,w,h,t,c='#ffffff',align='LEFT')=>a(id,'TEXT',x,y,w,h,2,{text:t,color:c,align}),btn=(id,x,y,w,h,t,act,val='',c='#ffffff')=>a(id,'TEXT_BUTTON',x,y,w,h,4,{text:t,color:c,align:'CENTER',action:id,actionType:act,actionValue:val});panel('background',0,0,360,216,'#1d3358');panel('header',3,3,354,36,'#174a3d',1);text('title',9,6,252,18,'GIÁNG SINH 2026','#fff1c7');text('date',9,24,252,12,'11/12/2026 - 03/01/2027','#b9e3ce');text('points',270,9,54,18,'{level}','#ffd700','CENTER');panel('close-bg',333,9,18,18,'#a8323d',2);btn('exit',333,9,18,18,'X','CLOSE');panel('banner',3,42,354,18,'#0d1d32',1);text('banner-text',9,45,342,12,'Nhận điểm Giáng Sinh mỗi ngày, đổi quà','#a6e9a1');panel('content',117,63,240,150,'#101b30',1);for(let j=0;j<3;j++){let y=72+j*27;panel('tab-bg-'+j,9,y,99,18,j===n?'#70562c':'#304b73',2);btn('tab-'+j,9,y,99,18,tabNames[j],'OPEN_MENU',base+'-'+tabIds[j],j===n?'#ffdd68':'#ffffff')}text('heading',126,66,216,18,tabNames[n],'#80d8a5');if(n===1){panel('claim-bg',126,90,216,18,'#c59935',2);btn('claim',126,90,216,18,'NHẬN PHẦN THƯỞNG','API_EVENT','claim','#201c17');for(let j=0;j<3;j++){let y=117+j*27;panel('quest-bg-'+j,126,y,216,18,'#284164',1);text('quest-'+j,135,y,198,12,['Đăng nhập nhận rương','Online 30 phút','Hạ 30 đối thủ'][j]);a('bar-'+j,'PROGRESS',135,y+14,198,3,3,{color:'#eac24c',progress:[1,.5,.25][j]})}}else if(n===0){text('rules-text',126,90,216,90,'Hoàn thành nhiệm vụ mỗi ngày.\nTích điểm và đổi phần thưởng.','#ffffff')}else{for(let j=0;j<3;j++){let y=90+j*36;panel('gift-bg-'+j,126,y,216,27,'#304b73',1);btn('gift-'+j,126,y,216,27,['Rương Xmas','Trang phục','Vật phẩm'][j]+' · Đổi quà','API_EVENT','gift-'+j)}}pages.push(p)}return pages}
