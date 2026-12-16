@@ -572,6 +572,13 @@ function hudYaml(id=activeHud){const h=hudDefs[id];if(!h)throw Error('Không có
 function layoutYaml(id=activeLayout){const v=layoutDefs[id];if(!v)throw Error('Không có layout '+id+'.');let q=[id+':','  x: '+(v.x||0),'  y: '+(v.y||0)];for(const type of ['images','texts','heads','compasses'])if(v[type]?.length){q.push('  '+type+':');v[type].forEach((e,i)=>{q.push('    '+(i+1)+':');for(const [k,val] of Object.entries(e))if(val!==undefined&&val!==''&&val!==null)q.push('      '+k+': '+(typeof val==='string'?JSON.stringify(val):val))})}return q.join('\n')+'\n'}
 function hudParse(raw){let result={},current='',layout=null;for(const line of raw.split(/\r?\n/)){let m=line.match(/^([a-z0-9_-]+):\s*$/);if(m){current=m[1];result[current]={layouts:[]};layout=null;continue}m=line.match(/^\s*name:\s*([a-z0-9_-]+)/);if(m&&current){layout={name:m[1],x:0,y:0};result[current].layouts.push(layout);continue}m=line.match(/^\s*x:\s*(-?[\d.]+)/);if(m&&layout){layout.x=Number(m[1]);continue}m=line.match(/^\s*y:\s*(-?[\d.]+)/);if(m&&layout)layout.y=Number(m[1])}return result}
 function layoutParse(raw){let result={},key='',section='',node=null;for(const line of raw.split(/\r?\n/)){let m=line.match(/^([a-z0-9_-]+):\s*$/);if(m){key=m[1];result[key]=layoutDefault(key);section='';node=null;continue}m=line.match(/^  (images|texts|heads|compasses):\s*$/);if(m){section=m[1];continue}m=line.match(/^    \d+:\s*$/);if(m&&key&&section){node={};result[key][section].push(node);continue}m=line.match(/^      ([a-z-]+):\s*(.*)$/);if(m&&node){let val=m[2].trim();try{val=JSON.parse(val)}catch{}node[m[1]]= /^-?\d+(?:\.\d+)?$/.test(val)?Number(val):val}}return result}
+async function hudSetAssetImage(img,file){
+ const response=await fetch('/studio/api/hud-asset/'+String(file).split('/').map(encodeURIComponent).join('/'),{headers:{Authorization:'Bearer '+studioToken},cache:'no-store'});
+ if(!response.ok)throw Error('Không tải được PNG: '+file+' ('+response.status+')');
+ const blob=await response.blob();const url=URL.createObjectURL(blob);
+ const previous=img.dataset.objectUrl;if(previous)URL.revokeObjectURL(previous);
+ img.dataset.objectUrl=url;img.src=url;
+}
 function hudRender(){
  hudScreen.replaceChildren();
  const v=layoutDefs[activeLayout]||layoutDefault(activeLayout);
@@ -597,7 +604,7 @@ hudScreen.style.width=viewportW+'px';hudScreen.style.height=viewportH+'px';
    if(def?.file){
     const img=document.createElement('img');img.alt=item.name||'HUD texture';img.draggable=false;
     img.style.display='block';img.style.imageRendering='pixelated';img.style.maxWidth='none';img.style.maxHeight='none';
-    img.src='/studio/api/hud-asset/'+String(def.file).split('/').map(encodeURIComponent).join('/');
+    hudSetAssetImage(img,def.file).catch(()=>{el.replaceChildren();el.classList.add('hud-asset-missing');el.textContent='Không tải được texture: '+(item.name||'unknown')});
     const imageScale=Number(def.scale)||1;
     img.onload=()=>{img.style.width=Math.max(1,img.naturalWidth*imageScale)+'px';img.style.height=Math.max(1,img.naturalHeight*imageScale)+'px'};
     img.onerror=()=>{el.replaceChildren();el.classList.add('hud-asset-missing');el.textContent='Missing texture: '+(item.name||'unknown')};
@@ -656,9 +663,9 @@ async function hudChooseAsset(){
   const close=document.createElement('button');close.textContent='Đóng';head.append(title,close);
   const search=document.createElement('input');search.placeholder='Tìm tên file hoặc thư mục…';search.style.cssText='width:100%;padding:10px;margin-bottom:10px';
   const list=document.createElement('div');list.style.cssText='display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;overflow:auto;padding:2px';
-  const done=value=>{overlay.remove();resolve(value)};
+  const done=value=>{overlay.querySelectorAll('img[data-object-url]').forEach(img=>URL.revokeObjectURL(img.dataset.objectUrl));overlay.remove();resolve(value)};
   const draw=()=>{list.replaceChildren();const q=search.value.trim().toLowerCase();for(const file of files.filter(f=>f.toLowerCase().includes(q))){const btn=document.createElement('button');btn.type='button';btn.style.cssText='display:flex;flex-direction:column;gap:6px;align-items:center;text-align:center;padding:8px;min-height:112px;overflow:hidden';
-   const img=document.createElement('img');img.src='/studio/api/hud-asset/'+file.split('/').map(encodeURIComponent).join('/');img.style.cssText='width:100%;height:64px;object-fit:contain;image-rendering:pixelated;background:#0e1520';
+   const img=document.createElement('img');img.style.cssText='width:100%;height:64px;object-fit:contain;image-rendering:pixelated;background:#0e1520';img.alt=file;hudSetAssetImage(img,file).catch(()=>{img.alt='Không tải được ảnh';img.style.display='none'});
    const label=document.createElement('small');label.textContent=file;label.style.cssText='max-width:100%;overflow-wrap:anywhere;color:#dce8f7';btn.append(img,label);btn.onclick=()=>done(file);list.append(btn)}
    if(!list.childElementCount){const empty=document.createElement('p');empty.textContent='Không tìm thấy PNG phù hợp.';list.append(empty)}
   };
