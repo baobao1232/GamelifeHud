@@ -52,7 +52,7 @@ final class StudioHttp {
                 String route=path.substring("/studio/api/".length());
                 if(method.equals("GET")&&route.equals("images")){json(x,main(()->listYaml("images")));return;}
                 if(method.equals("GET")&&route.equals("hud-assets")){json(x,listHudAssets());return;}
-                if(route.startsWith("image/")){String id=route.substring(6);checkId(id);Path file=root.resolve("images").resolve(id+".yml").normalize();if(!file.startsWith(root.resolve("images")))throw new IllegalArgumentException("Invalid image path");if(method.equals("GET")){json(x,main(()->readYaml(file)));return;}if(method.equals("PUT")){byte[] body=body(x,MAX_YAML);saveImageYaml(file,id,body);json(x,Map.of("saved",id));return;}}
+                if(route.startsWith("image/")){String id=route.substring(6);checkId(id);if(method.equals("GET")){json(x,main(()->readImageYaml(id)));return;}if(method.equals("PUT")){byte[] body=body(x,MAX_YAML);main(()->{saveImageYaml(id,body);return true;});json(x,Map.of("saved",id));return;}}
                 if(method.equals("GET")&&route.equals("huds")){
                     json(x,main(()->listYaml("huds")));return;
                 }
@@ -179,17 +179,40 @@ final class StudioHttp {
         result.sort(String.CASE_INSENSITIVE_ORDER);
         return result.size()>2000?result.subList(0,2000):result;
     }
-    private void saveImageYaml(Path file,String id,byte[] body)throws Exception{
-        Path dir=file.getParent();
-        if(Files.isSymbolicLink(dir)||Files.isSymbolicLink(file))throw new IllegalArgumentException("Symlinks not allowed");
-        YamlConfiguration yaml=new YamlConfiguration();yaml.loadFromString(new String(body,StandardCharsets.UTF_8));
-        if(yaml.getKeys(false).isEmpty()||yaml.getKeys(false).size()>100)throw new IllegalArgumentException("Invalid image YAML");
-        String asset=yaml.getString("file","");
+    private Path findImageDefinition(String id)throws IOException{
+        Path dir=root.resolve("images");
+        if(!Files.isDirectory(dir)||Files.isSymbolicLink(dir))throw new IllegalArgumentException("Image definitions folder missing");
+        try(var files=Files.list(dir)){
+            for(Path file:files.filter(f->Files.isRegularFile(f,LinkOption.NOFOLLOW_LINKS)&&!Files.isSymbolicLink(f)&&f.getFileName().toString().matches("[a-z0-9_-]{1,64}\\.yml")).toList()){
+                if(Files.size(file)>MAX_YAML)continue;
+                YamlConfiguration cfg=YamlConfiguration.loadConfiguration(file.toFile());
+                if(cfg.isConfigurationSection(id))return file;
+            }
+        }
+        throw new IllegalArgumentException("Image definition not found: "+id+" (check images/*.yml)");
+    }
+    private Map<String,Object> readImageYaml(String id)throws Exception{
+        Path file=findImageDefinition(id);
+        YamlConfiguration source=YamlConfiguration.loadConfiguration(file.toFile());
+        var section=source.getConfigurationSection(id);
+        YamlConfiguration one=new YamlConfiguration();
+        for(var entry:section.getValues(true).entrySet())one.set(entry.getKey(),entry.getValue());
+        return Map.of("yaml",one.saveToString());
+    }
+    private void saveImageYaml(String id,byte[] body)throws Exception{
+        YamlConfiguration patch=new YamlConfiguration();patch.loadFromString(new String(body,StandardCharsets.UTF_8));
+        String asset=patch.getString("file","");
         if(asset.isBlank()||!asset.matches("(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_.-]+\\.png")||asset.contains(".."))throw new IllegalArgumentException("Image file must be a PNG inside assets/");
         Path base=root.resolve("assets").normalize(),target=base.resolve(asset).normalize();
-        if(!target.startsWith(base)||!Files.isRegularFile(target))throw new IllegalArgumentException("Asset not found inside assets/");for(Path part=target;part!=null&&part.startsWith(base);part=part.getParent())if(Files.isSymbolicLink(part))throw new IllegalArgumentException("Symlinks not allowed inside assets/");
-        if(Files.exists(file)){Path backup=root.resolve("studio/backups/images");Files.createDirectories(backup);atomicWrite(backup.resolve(id+".yml"),Files.readAllBytes(file));}
-        atomicWrite(file,body);
+        if(!target.startsWith(base)||!Files.isRegularFile(target,LinkOption.NOFOLLOW_LINKS))throw new IllegalArgumentException("Asset not found inside assets/");
+        for(Path part=target;part!=null&&part.startsWith(base);part=part.getParent())if(Files.isSymbolicLink(part))throw new IllegalArgumentException("Symlinks not allowed inside assets/");
+        Path file=findImageDefinition(id);
+        YamlConfiguration config=YamlConfiguration.loadConfiguration(file.toFile());
+        if(!config.isConfigurationSection(id))throw new IllegalArgumentException("Image definition not found: "+id);
+        config.set(id+".file",asset);
+        Path backup=root.resolve("studio/backups/images");Files.createDirectories(backup);
+        atomicWrite(backup.resolve(file.getFileName().toString()),Files.readAllBytes(file));
+        atomicWrite(file,config.saveToString().getBytes(StandardCharsets.UTF_8));
     }
     private List<String> listYaml(String folder)throws IOException{
         Path dir=root.resolve(folder);
