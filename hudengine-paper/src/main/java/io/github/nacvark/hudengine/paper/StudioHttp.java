@@ -96,15 +96,16 @@ final class StudioHttp {
                     if(args.length==3){try{seconds=Integer.parseInt(args[2]);}catch(NumberFormatException ex){throw new IllegalArgumentException("Invalid test duration");}}
                     if(seconds<1||seconds>300)throw new IllegalArgumentException("Test duration must be 1..300 seconds");
                     final int duration=seconds;
+                    plugin.getLogger().info("Studio HUD test requested: player="+args[0]+", hud="+args[1]+", duration="+duration+"s");
                     var target=main(()->{var p=Bukkit.getPlayerExact(args[0]);if(p==null)throw new IllegalArgumentException("Player offline");var service=plugin.service();if(service==null)throw new IllegalStateException("HUD engine is not running");if(!service.availableHuds().contains(args[1]))throw new IllegalArgumentException("HUD not found or not published: "+args[1]);return p;});
-                    Runnable startPreview=()->{
+                    Runnable startPreview=()->target.getScheduler().run(plugin, task->{
                         var service=plugin.service();
-                        if(service==null||!service.showHudFor(target,args[1],20*duration)){
-                            plugin.getLogger().warning("Could not start Studio HUD preview for "+target.getName()+": HUD unavailable: "+args[1]);
+                        if(!target.isOnline()||service==null||!service.showHudFor(target,args[1],20*duration)){
+                            plugin.getLogger().warning("Could not start Studio HUD preview for "+target.getName()+": HUD unavailable/offline: "+args[1]);
                             return;
                         }
-                        plugin.getLogger().info("Studio HUD preview started for "+target.getName()+": "+args[1]+" ("+duration+"s)");
-                    };
+                        plugin.getLogger().info("Studio HUD preview started for "+target.getName()+": "+args[1]+" ("+duration+"s); visible="+service.visibleHuds(target));
+                    },()->plugin.getLogger().warning("Studio HUD preview cancelled because player retired: "+args[0]));
                     PackDelivery delivery=plugin.delivery();
                     if(delivery!=null)delivery.whenLoaded(target,startPreview);else main(()->{startPreview.run();return true;});
                     json(x,Map.of("queued",true,"hud",args[1],"durationSeconds",duration,"waitingForPack",delivery!=null));return;
