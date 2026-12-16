@@ -73,8 +73,9 @@ public final class Encoding {
 
     /** Ascent for a glyph belonging to {@code stateId} whose top sits at {@code y} on screen. */
     public static int ascent(int stateId, int y) {
-        if (y < 0 || y > MAX_Y) {
-            throw new IllegalArgumentException("y=" + y + " is outside the encodable range 0.." + MAX_Y);
+        if (y < -ADD_OFFSET || y > MAX_Y) {
+            throw new IllegalArgumentException("y=" + y + " is outside the encodable range "
+                    + (-ADD_OFFSET) + ".." + MAX_Y);
         }
         return -(((stateId + (1 << MAX_BIT)) << HEIGHT_BIT) + ADD_OFFSET + y);
     }
