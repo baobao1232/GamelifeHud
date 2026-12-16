@@ -681,7 +681,7 @@ async function hudUploadAssets(fileList){
  if(folder&&!/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(folder))throw Error('Tên thư mục chỉ gồm chữ, số, _ và -.');
  let done=0;
  for(const file of files){if(!file.name.toLowerCase().endsWith('.png')||file.size>8*1024*1024)throw Error('Chỉ nhận PNG tối đa 8 MB: '+file.name);
-  const base=file.name.replace(/[^a-zA-Z0-9_.-]/g,'_');let target=(folder?folder+'/':'')+base;
+  const base=file.name.replace(/[^a-zA-Z0-9_.-]/g,'_').replace(/\.png$/i,'.png');let target=(folder?folder+'/':'')+base;
   const upload=async name=>remoteApi('hud-assets/'+name.split('/').map(encodeURIComponent).join('/'),'POST',file);
   try{await upload(target)}catch(e){if(!String(e.message).includes('already exists'))throw e;const dot=base.toLowerCase().endsWith('.png')?base.slice(0,-4):base;target=(folder?folder+'/':'')+dot+'_'+Date.now()+'_'+done+'.png';await upload(target)}
   done++;$('hudAssetLibraryStatus').textContent='Đã tải '+done+'/'+files.length+' ảnh…';
