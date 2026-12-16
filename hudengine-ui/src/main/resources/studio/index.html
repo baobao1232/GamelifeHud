@@ -66,7 +66,7 @@ body.hide-left main{grid-template-columns:0 minmax(0,1fr) var(--right,318px)}bod
 .hud-face{width:32px;height:32px;display:grid;place-items:center;background:linear-gradient(135deg,#e6b98e,#9a5f42);border:2px solid #f4d6a6;border-radius:4px;font-size:22px;color:#fff2d8;box-shadow:0 2px 5px #0009}
 .hud-compass{background:#101923dd;border:1px solid #8ea5c2;border-radius:4px;color:#eaf2ff}
 
-#hudEditorButton{border-color:#5c86b8}body.hud-mode main{grid-template-columns:250px minmax(0,1fr) 300px}body.hud-mode #leftPanel,body.hud-mode #rightPanel{display:flex!important;visibility:visible!important}body.hud-mode #workspace{display:flex;align-items:flex-start;justify-content:center;padding:32px;overflow:auto}#hudScreen{position:relative;width:960px;height:540px;flex:none;transform-origin:top center;background:linear-gradient(180deg,#26394b,#172330 65%,#101923);border:1px solid #8193a8;box-shadow:0 16px 50px #0009;overflow:hidden}#hudScreen:before{content:'GAME VIEW · 1920 × 1080';position:absolute;right:12px;bottom:10px;color:#ffffff50;font-size:10px;letter-spacing:.1em;pointer-events:none}.hud-widget{position:absolute;min-width:20px;min-height:12px;padding:4px 7px;border:1px dashed #91bfff;background:#172331dd;color:#f3f6fc;font:13px/1.2 Arial,sans-serif;white-space:pre;cursor:move;user-select:none}.hud-widget.selected{outline:2px solid #f2c879;outline-offset:2px}.hud-widget.bar{height:12px;padding:0;background:#18212b;border:1px solid #9caabe}.hud-widget.bar:after{content:'';display:block;width:72%;height:100%;background:#c64f58}.hud-toolbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.hud-list button{width:100%;text-align:left;margin:3px 0}.hud-list button.active{background:#314f79;border-color:#80b4fc}.hud-hint{padding:9px;background:#15202d;border:1px solid #35465e;border-radius:7px;color:#a6b5c8;font-size:12px;line-height:1.5}.hud-mode-only{display:none}body.hud-mode .hud-mode-only{display:block}body.hud-mode #palette,body.hud-mode #layers,body.hud-mode #props,body.hud-mode #appearanceProps,body.hud-mode #hoverProps,body.hud-mode #actions,body.hud-mode #leftTabs,body.hud-mode #rightTabs,body.hud-mode #leftPanel [data-pane],body.hud-mode #emptyInspector{display:none!important}body.hud-mode #leftPanel #hudExplorer,body.hud-mode #rightPanel #hudInspector{display:block!important}
+#hudEditorButton{border-color:#5c86b8}body.hud-mode main{grid-template-columns:250px minmax(0,1fr) 300px}body.hud-mode #leftPanel,body.hud-mode #rightPanel{display:flex!important;visibility:visible!important}body.hud-mode #workspace{display:flex;align-items:flex-start;justify-content:flex-start;padding:24px;overflow:auto}#hudScreen{position:relative;width:960px;height:540px;flex:none;transform-origin:top left;background:linear-gradient(180deg,#26394b,#172330 65%,#101923);border:1px solid #8193a8;box-shadow:0 16px 50px #0009;overflow:hidden}#hudScreen:before{content:'GAME VIEW · 1920 × 1080';position:absolute;right:12px;bottom:10px;color:#ffffff50;font-size:10px;letter-spacing:.1em;pointer-events:none}.hud-widget{position:absolute;min-width:20px;min-height:12px;padding:4px 7px;border:1px dashed #91bfff;background:#172331dd;color:#f3f6fc;font:13px/1.2 Arial,sans-serif;white-space:pre;cursor:move;user-select:none}.hud-widget.selected{outline:2px solid #f2c879;outline-offset:2px}.hud-widget.bar{height:12px;padding:0;background:#18212b;border:1px solid #9caabe}.hud-widget.bar:after{content:'';display:block;width:72%;height:100%;background:#c64f58}.hud-toolbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.hud-list button{width:100%;text-align:left;margin:3px 0}.hud-list button.active{background:#314f79;border-color:#80b4fc}.hud-hint{padding:9px;background:#15202d;border:1px solid #35465e;border-radius:7px;color:#a6b5c8;font-size:12px;line-height:1.5}.hud-mode-only{display:none}body.hud-mode .hud-mode-only{display:block}body.hud-mode #palette,body.hud-mode #layers,body.hud-mode #props,body.hud-mode #appearanceProps,body.hud-mode #hoverProps,body.hud-mode #actions,body.hud-mode #leftTabs,body.hud-mode #rightTabs,body.hud-mode #leftPanel [data-pane],body.hud-mode #emptyInspector{display:none!important}body.hud-mode #leftPanel #hudExplorer,body.hud-mode #rightPanel #hudInspector{display:block!important}
 
 
 .hud-preset-gallery{display:grid;grid-template-columns:1fr;gap:6px}
@@ -495,7 +495,8 @@ function hudRender(){
  hudScreen.replaceChildren();
  const v=layoutDefs[activeLayout]||layoutDefault(activeLayout);
  const anchor=(hudDefs[activeHud]?.layouts||[]).find(x=>x.name===activeLayout)||{x:2,y:78};
- const px=0.5, ax=Number(anchor.x??2)*9.6, ay=Number(anchor.y??78)*5.4;
+ const px=0.5, viewZoom=Number($('zoom').value)||1, ax=Number(anchor.x??2)*9.6, ay=Number(anchor.y??78)*5.4;
+ hudScreen.style.transform='scale('+viewZoom+')';
  hudNodes=[];
  const entries=[];
  for(const type of ['images','heads','texts','compasses']) for(const item of v[type]||[]) entries.push({type,item});
@@ -512,7 +513,7 @@ function hudRender(){
    const key=String(item.name||'').toLowerCase();
    el.classList.add('hud-sprite',key.includes('background')?'sprite-bg':key.includes('health')?'sprite-health':key.includes('food')?'sprite-food':key.includes('air')?'sprite-air':'sprite-panel');
    el.textContent=key.includes('background')?'':key.replace('bar_','').toUpperCase();
-   el.style.width=(key.includes('background')?42:40)+'px';el.style.height='8px';
+   el.style.width=(key.includes('background')?180:key.includes('panel')?48:160)+'px';el.style.height=(key.includes('panel')?'48px':'12px');
   }else if(type==='heads'){
    el.classList.add('hud-face');el.textContent='☺';el.title=item.name||'Player head';
   }else{
@@ -522,7 +523,7 @@ function hudRender(){
    ev.preventDefault();hudSelected=hudNodes.indexOf(item);
    const sx=ev.clientX,sy=ev.clientY,ox=Number(item.x)||0,oy=Number(item.y)||0;
    el.setPointerCapture(ev.pointerId);
-   el.onpointermove=e=>{item.x=Math.round(ox+(e.clientX-sx)/(px*(Number(item.scale)||1)));item.y=Math.round(oy+(e.clientY-sy)/(px*(Number(item.scale)||1)));el.style.left=(ax+(Number(v.x)||0)*px+item.x*px)+'px';el.style.top=(ay+(Number(v.y)||0)*px+item.y*px)+'px';hudInspectorRender()};
+   el.onpointermove=e=>{item.x=Math.round(ox+(e.clientX-sx)/(px*viewZoom*(Number(item.scale)||1)));item.y=Math.round(oy+(e.clientY-sy)/(px*viewZoom*(Number(item.scale)||1)));el.style.left=(ax+(Number(v.x)||0)*px+item.x*px)+'px';el.style.top=(ay+(Number(v.y)||0)*px+item.y*px)+'px';hudInspectorRender()};
    el.onpointerup=()=>{el.onpointermove=null;hudRender()};
    hudLayersRender();hudInspectorRender();
   };
@@ -535,6 +536,7 @@ function hudInspectorRender(){let n=hudNodes[hudSelected],anchor=(hudDefs[active
 function hudRefreshSelects(){opt($('hudSelect'),Object.keys(hudDefs),activeHud);let h=hudDefs[activeHud];opt($('layoutSelect'),h?.layouts.map(x=>x.name)||Object.keys(layoutDefs),activeLayout)}
 async function hudLoad(){const hs=await(await remoteApi('huds')).json(),ls=await(await remoteApi('layouts')).json();hudDefs={};layoutDefs={};for(const id of hs){let raw=(await(await remoteApi('hud/'+encodeURIComponent(id))).json()).yaml;Object.assign(hudDefs,hudParse(raw))}for(const id of ls){let raw=(await(await remoteApi('layout/'+encodeURIComponent(id))).json()).yaml;Object.assign(layoutDefs,layoutParse(raw))}if(!Object.keys(hudDefs).length)hudDefs={default:hudDefault()};if(!Object.keys(layoutDefs).length)layoutDefs={status:layoutDefault('status')};activeHud=Object.keys(hudDefs)[0];activeLayout=hudDefs[activeHud].layouts[0]?.name||Object.keys(layoutDefs)[0];hudRefreshSelects();hudRender();status('Đã tải cấu hình HUD: '+Object.keys(hudDefs).length+' HUD · '+Object.keys(layoutDefs).length+' layout')}
 function hudSwitch(on){hudMode=on;document.body.classList.toggle('hud-mode',on);$('hudScreen').hidden=!on;$('wrap').hidden=on;$('hudEditorButton').classList.toggle('active',on);$('modeLabel').textContent=on?'Visual HUD Editor · HUD & Layout':'Thiết kế giao diện Minecraft';if(on){if(remote&&studioToken)hudLoad().catch(e=>status('Không tải được HUD: '+e.message));else{hudDefs={default:hudDefault()};layoutDefs={status:layoutDefault('status')};activeHud='default';activeLayout='status';hudRefreshSelects();hudRender();status('HUD Editor · kết nối host để tải và lưu cấu hình')}}else render()}
+$('zoom').addEventListener('change',()=>{if(hudMode)hudRender()});
 $('hudEditorButton').onclick=()=>hudSwitch(!hudMode);
 document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>hudApplyPreset(b.dataset.preset));
 $('hudReload').onclick=()=>safe(hudLoad);
