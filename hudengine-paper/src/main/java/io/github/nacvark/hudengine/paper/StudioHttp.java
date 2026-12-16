@@ -162,8 +162,6 @@ final class StudioHttp {
         yaml.loadFromString(new String(body,StandardCharsets.UTF_8));
         if(yaml.getKeys(false).isEmpty()||yaml.getKeys(false).size()>100)
             throw new IllegalArgumentException("Empty or oversized YAML document");
-        if(hud&&!yaml.contains(id))throw new IllegalArgumentException("HUD document must contain root key: "+id);
-        if(!hud&&!yaml.contains(id))throw new IllegalArgumentException("Layout document must contain root key: "+id);
         Path temp=Files.createTempFile(dir,".studio-validate-",".yml");
         try{
             Files.write(temp,body);
