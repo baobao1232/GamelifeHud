@@ -79,6 +79,7 @@ final class StudioHttp {
                     if(method.equals("GET")){json(x,main(()->readMenu(file)));return;}
                     if(method.equals("PUT")){byte[] body=body(x,MAX_YAML);main(()->{saveMenu(file,id,body);return true;});json(x,Map.of("saved",id));return;}
                 }
+                if(route.startsWith("hud-asset/")){String name=route.substring(10);if(!name.matches("(?:[a-z0-9_-]+/)*[a-z0-9_.-]+\\.png")||name.contains("..")||name.length()>200)throw new IllegalArgumentException("Invalid HUD asset path");Path base=root.resolve("assets"),file=base.resolve(name).normalize();if(!file.startsWith(base))throw new IllegalArgumentException("Invalid path");for(Path p=file;p!=null&&p.startsWith(base);p=p.getParent())if(Files.isSymbolicLink(p))throw new IllegalArgumentException("Symlinks not allowed");if(method.equals("GET")){if(!Files.isRegularFile(file)||Files.size(file)>MAX_PNG){reply(x,404,"text/plain","HUD image missing");return;}reply(x,200,"image/png",Files.readAllBytes(file));return;}}
                 if(route.startsWith("asset/")){
                     String name=route.substring(6);Path file=assetPath(name);
                     if(method.equals("GET")){if(!Files.isRegularFile(file)||Files.size(file)>MAX_PNG){reply(x,404,"text/plain","Image missing");return;}reply(x,200,"image/png",Files.readAllBytes(file));return;}
