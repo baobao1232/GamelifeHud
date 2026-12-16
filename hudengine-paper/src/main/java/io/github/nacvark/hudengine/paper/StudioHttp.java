@@ -88,6 +88,12 @@ final class StudioHttp {
                 if(method.equals("POST")&&route.equals("publish")){
                     boolean ok=main(plugin::publishStudio);if(!ok){reply(x,500,"text/plain","Publish failed; see Minecraft console");return;}json(x,Map.of("published",true));return;
                 }
+                if(method.equals("POST")&&route.equals("hud-test")){
+                    String[] args=new String(body(x,256),StandardCharsets.UTF_8).split("\\n",-1);
+                    if(args.length!=2||!args[0].matches("[A-Za-z0-9_]{1,16}"))throw new IllegalArgumentException("Invalid player");checkId(args[1]);
+                    main(()->{var p=Bukkit.getPlayerExact(args[0]);if(p==null)throw new IllegalArgumentException("Player offline");var service=plugin.service();if(service==null)throw new IllegalStateException("HUD engine is not running");if(!service.showHudFor(p,args[1],20*15))throw new IllegalArgumentException("HUD not found or not published: "+args[1]);return true;});
+                    json(x,Map.of("shown",args[1],"durationSeconds",15));return;
+                }
                 if(method.equals("POST")&&route.equals("test")){
                     String[] args=new String(body(x,256),StandardCharsets.UTF_8).split("\\n",-1);
                     if(args.length!=2||!args[0].matches("[A-Za-z0-9_]{1,16}"))throw new IllegalArgumentException("Invalid player");checkId(args[1]);
