@@ -74,6 +74,7 @@ body.hide-left main{grid-template-columns:0 minmax(0,1fr) var(--right,318px)}bod
 .hud-preset-gallery button:hover{border-color:#8cbaff;background:#2a3d56}
 .hud-preset-gallery button small{font-size:11px;color:#aebed2;white-space:normal}
 
+.hud-widget.selected{outline:2px solid #72b7ff;outline-offset:2px}.hud-widget.primary-selected{outline:2px solid #f2c879;outline-offset:3px}.hud-selection-marquee{position:absolute;border:1px solid #79baff;background:#4d9cff25;pointer-events:none;z-index:99999;box-sizing:border-box}
 /* Final HUD preview skin overrides legacy mock styling. */
 .hud-widget{position:absolute;min-width:0;min-height:0;padding:0;border:0;background:transparent;color:#fff;font:12px/1.2 Arial,sans-serif;white-space:pre;cursor:move;user-select:none}
 .hud-widget.selected{outline:2px solid #f2c879;outline-offset:3px}
@@ -444,7 +445,7 @@ $('libraryClose').onclick=()=>$('library').close();$('templateSearch').oninput=l
 for(const b of $('libraryFilter').querySelectorAll('[data-category]'))b.onclick=()=>{libraryCategory=b.dataset.category;for(const other of $('libraryFilter').querySelectorAll('[data-category]'))other.classList.toggle('active',other===b);libraryRender()};
 $('library').addEventListener('close',()=>{stopRoulette();galleryObserver?.disconnect();});
 window.addEventListener('resize',()=>{if($('library').open)for(const thumb of $('libraryGrid').querySelectorAll('.template-thumb'))thumb._fit?.()});
-document.addEventListener('keydown',e=>{if($('library').open||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)||preview)return;if(e.ctrlKey&&e.key==='z'){e.preventDefault();$('undo').click()}else if(e.ctrlKey&&e.key==='y'){e.preventDefault();$('redo').click()}else if(e.key==='Delete')$('remove').click();else if(chosen()&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();change(()=>{let n=chosen(),p=current(),step=e.shiftKey?9:1;n.x=clamp(n.x+(e.key==='ArrowRight'?step:e.key==='ArrowLeft'?-step:0),0,p.width-n.width);n.y=clamp(n.y+(e.key==='ArrowDown'?step:e.key==='ArrowUp'?-step:0),0,p.height-n.height)})}});
+document.addEventListener('keydown',e=>{if(hudMode&&hudMulti.size&&e.key==='Delete'){e.preventDefault();const v=layoutDefs[activeLayout];for(const [type,list] of Object.entries(v||{})){if(!Array.isArray(list))continue;v[type]=list.filter((node)=>!hudMulti.has(hudNodes.indexOf(node)))}hudMulti.clear();hudSelected=-1;hudRender();status('Đã xóa các thành phần được chọn');return}if($('library').open||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)||preview)return;if(e.ctrlKey&&e.key==='z'){e.preventDefault();$('undo').click()}else if(e.ctrlKey&&e.key==='y'){e.preventDefault();$('redo').click()}else if(e.key==='Delete')$('remove').click();else if(chosen()&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();change(()=>{let n=chosen(),p=current(),step=e.shiftKey?9:1;n.x=clamp(n.x+(e.key==='ArrowRight'?step:e.key==='ArrowLeft'?-step:0),0,p.width-n.width);n.y=clamp(n.y+(e.key==='ArrowDown'?step:e.key==='ArrowUp'?-step:0),0,p.height-n.height)})}});
 function setupTabs(panelId,tabsId){const panel=$(panelId),tabs=$(tabsId);for(const button of tabs.querySelectorAll('button[data-tab]'))button.onclick=()=>{for(const b of tabs.querySelectorAll('button[data-tab]')){b.classList.toggle('active',b===button);b.setAttribute('aria-selected',String(b===button))}for(const pane of panel.querySelectorAll('[data-pane]'))pane.hidden=pane.dataset.pane!==button.dataset.tab;};}
 setupTabs('leftPanel','leftTabs');setupTabs('rightPanel','rightTabs');
 $('layerSearch').oninput=()=>{const q=$('layerSearch').value.toLowerCase().trim();for(const b of $('layers').children)b.hidden=!b.textContent.toLowerCase().includes(q)};
@@ -454,7 +455,7 @@ $('fit').onclick=()=>{let p=current(),w=$('workspace'),z=Math.min((w.clientWidth
 $('modeLabel').textContent=remote?'Remote Studio · chỉnh sửa trên host':'Local Studio · chỉnh sửa trên máy';
 document.addEventListener('click',e=>{for(const menu of document.querySelectorAll('.menu-pop[open]'))if(!menu.contains(e.target)||e.target.closest('.menu-body button'))menu.open=false});
 
-let hudMode=false,hudDefs={},layoutDefs={},activeHud='',activeLayout='',hudNodes=[],hudSelected=-1;
+let hudMode=false,hudDefs={},layoutDefs={},activeHud='',activeLayout='',hudNodes=[],hudSelected=-1,hudMulti=new Set(),hudSelectionBox=null;
 const hudScreen=$('hudScreen');
 const hudPresetCatalog={
  survival:{label:'Survival Classic',desc:'Thanh máu và thức ăn cùng chân dung.',layouts:[
@@ -503,7 +504,7 @@ function hudRender(){
  entries.sort((a,b)=>(Number(a.item.layer)||0)-(Number(b.item.layer)||0));
  for(const {type,item} of entries){
   const el=document.createElement('div');
-  el.className='hud-widget'+(type==='images'?' hud-image':'')+(type==='heads'?' hud-head':'')+(type==='texts'?' hud-text':'')+(type==='compasses'?' hud-compass':'')+(hudNodes.length===hudSelected?' selected':'');
+  el.className='hud-widget'+(type==='images'?' hud-image':'')+(type==='heads'?' hud-head':'')+(type==='texts'?' hud-text':'')+(type==='compasses'?' hud-compass':'')+(hudMulti.has(hudNodes.length)?' selected':'')+(hudNodes.length===hudSelected?' primary-selected':'');
   const x=ax+(Number(v.x)||0)*px+(Number(item.x)||0)*px;
   const y=ay+(Number(v.y)||0)*px+(Number(item.y)||0)*px;
   Object.assign(el.style,{left:x+'px',top:y+'px',zIndex:String(Number(item.layer)||0),transform:'scale('+((Number(item.scale)||1)*px)+')',transformOrigin:'top left'});
@@ -520,18 +521,36 @@ function hudRender(){
    el.classList.add('hud-compass');el.textContent='N  ·  NE  ·  E  ·  SE';el.style.padding='4px 8px';
   }
   el.onpointerdown=ev=>{
-   ev.preventDefault();hudSelected=hudNodes.indexOf(item);
-   const sx=ev.clientX,sy=ev.clientY,ox=Number(item.x)||0,oy=Number(item.y)||0;
+   ev.preventDefault();ev.stopPropagation();
+   const index=hudNodes.indexOf(item);
+   if(ev.ctrlKey||ev.metaKey){if(hudMulti.has(index))hudMulti.delete(index);else hudMulti.add(index);hudSelected=index;hudRender();return}
+   if(!ev.shiftKey||!hudMulti.has(index)){hudMulti.clear();hudMulti.add(index)}
+   hudSelected=index;
+   const sx=ev.clientX,sy=ev.clientY,scale=px*viewZoom;
+   const moving=[...hudMulti].map(i=>({i,node:hudNodes[i],x:Number(hudNodes[i].x)||0,y:Number(hudNodes[i].y)||0}));
    el.setPointerCapture(ev.pointerId);
-   el.onpointermove=e=>{item.x=Math.round(ox+(e.clientX-sx)/(px*viewZoom*(Number(item.scale)||1)));item.y=Math.round(oy+(e.clientY-sy)/(px*viewZoom*(Number(item.scale)||1)));el.style.left=(ax+(Number(v.x)||0)*px+item.x*px)+'px';el.style.top=(ay+(Number(v.y)||0)*px+item.y*px)+'px';hudInspectorRender()};
+   el.onpointermove=e=>{
+    const dx=Math.round((e.clientX-sx)/scale),dy=Math.round((e.clientY-sy)/scale);
+    for(const m of moving){m.node.x=m.x+dx;m.node.y=m.y+dy;const target=hudScreen.children[m.i];if(target){target.style.left=(ax+(Number(v.x)||0)*px+m.node.x*px)+'px';target.style.top=(ay+(Number(v.y)||0)*px+m.node.y*px)+'px'}}
+    hudInspectorRender();
+   };
    el.onpointerup=()=>{el.onpointermove=null;hudRender()};
-   hudLayersRender();hudInspectorRender();
+   hudLayersRender();hudInspectorRender();hudRenderSelectionStyles();
   };
-  el.onclick=()=>{hudSelected=hudNodes.indexOf(item);hudRender()};
   hudNodes.push(item);hudScreen.append(el);
  }
  hudLayersRender();hudInspectorRender();
-}function hudLayersRender(){let root=$('hudLayers');root.replaceChildren();hudNodes.forEach((n,i)=>{let b=document.createElement('button');b.textContent=(n.name||n.pattern||'element '+(i+1));b.classList.toggle('active',i===hudSelected);b.onclick=()=>{hudSelected=i;hudRender()};root.append(b)})}
+}function hudRenderSelectionStyles(){hudScreen.querySelectorAll('.hud-widget').forEach((el,i)=>{el.classList.toggle('selected',hudMulti.has(i));el.classList.toggle('primary-selected',i===hudSelected)})}
+function hudScreenPoint(ev){const r=hudScreen.getBoundingClientRect(),z=Number($('zoom').value)||1;return{x:(ev.clientX-r.left)/z,y:(ev.clientY-r.top)/z}}
+function hudBeginMarquee(ev){
+ if(ev.target!==hudScreen)return;ev.preventDefault();hudMulti.clear();hudSelected=-1;
+ const start=hudScreenPoint(ev),box=document.createElement('div');box.className='hud-selection-marquee';hudScreen.append(box);hudSelectionBox=box;
+ const update=e=>{const p=hudScreenPoint(e),x=Math.min(start.x,p.x),y=Math.min(start.y,p.y),w=Math.abs(p.x-start.x),h=Math.abs(p.y-start.y);Object.assign(box.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});hudMulti.clear();hudNodes.forEach((node,i)=>{const el=hudScreen.querySelectorAll('.hud-widget')[i];if(!el)return;const er=el.getBoundingClientRect(),sr=hudScreen.getBoundingClientRect(),z=Number($('zoom').value)||1;const rect={left:(er.left-sr.left)/z,top:(er.top-sr.top)/z,right:(er.right-sr.left)/z,bottom:(er.bottom-sr.top)/z};if(rect.right>=x&&rect.left<=x+w&&rect.bottom>=y&&rect.top<=y+h)hudMulti.add(i)});hudSelected=hudMulti.size?[...hudMulti].at(-1):-1;hudRenderSelectionStyles();hudLayersRender();hudInspectorRender()};
+ const finish=()=>{document.removeEventListener('pointermove',update);document.removeEventListener('pointerup',finish);box.remove();hudSelectionBox=null;hudRenderSelectionStyles()};
+ document.addEventListener('pointermove',update);document.addEventListener('pointerup',finish,{once:true});
+}
+hudScreen.addEventListener('pointerdown',hudBeginMarquee);
+function hudLayersRender(){let root=$('hudLayers');root.replaceChildren();hudNodes.forEach((n,i)=>{let b=document.createElement('button');b.textContent=(n.name||n.pattern||'element '+(i+1));b.classList.toggle('active',hudMulti.has(i));b.onclick=ev=>{if(ev.ctrlKey||ev.metaKey){if(hudMulti.has(i))hudMulti.delete(i);else hudMulti.add(i)}else{hudMulti.clear();hudMulti.add(i)}hudSelected=i;hudRender()};root.append(b)})}
 function hudInspectorRender(){let n=hudNodes[hudSelected],anchor=(hudDefs[activeHud]?.layouts||[]).find(x=>x.name===activeLayout)||{x:50,y:50};$('hudAnchorX').value=anchor.x??50;$('hudAnchorY').value=anchor.y??50;$('hudX').value=n?.x??0;$('hudY').value=n?.y??0;$('hudScale').value=n?.scale??1;$('hudLayer').value=n?.layer??0;$('hudPattern').value=n?.pattern??n?.name??'';$('hudColor').value=n?.color??'white';$('hudAsset').value=n?.name??'';for(const id of ['hudX','hudY','hudScale','hudLayer','hudPattern','hudColor','hudAsset'])$(id).disabled=!n}
 function hudRefreshSelects(){opt($('hudSelect'),Object.keys(hudDefs),activeHud);let h=hudDefs[activeHud];opt($('layoutSelect'),h?.layouts.map(x=>x.name)||Object.keys(layoutDefs),activeLayout)}
 async function hudLoad(){const hs=await(await remoteApi('huds')).json(),ls=await(await remoteApi('layouts')).json();hudDefs={};layoutDefs={};for(const id of hs){let raw=(await(await remoteApi('hud/'+encodeURIComponent(id))).json()).yaml;Object.assign(hudDefs,hudParse(raw))}for(const id of ls){let raw=(await(await remoteApi('layout/'+encodeURIComponent(id))).json()).yaml;Object.assign(layoutDefs,layoutParse(raw))}if(!Object.keys(hudDefs).length)hudDefs={default:hudDefault()};if(!Object.keys(layoutDefs).length)layoutDefs={status:layoutDefault('status')};activeHud=Object.keys(hudDefs)[0];activeLayout=hudDefs[activeHud].layouts[0]?.name||Object.keys(layoutDefs)[0];hudRefreshSelects();hudRender();status('Đã tải cấu hình HUD: '+Object.keys(hudDefs).length+' HUD · '+Object.keys(layoutDefs).length+' layout')}
