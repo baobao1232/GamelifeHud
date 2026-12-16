@@ -67,6 +67,18 @@ body.hide-left main{grid-template-columns:0 minmax(0,1fr) var(--right,318px)}bod
 .hud-compass{background:#101923dd;border:1px solid #8ea5c2;border-radius:4px;color:#eaf2ff}
 
 #hudEditorButton{border-color:#5c86b8}body.hud-mode main{grid-template-columns:250px minmax(0,1fr) 300px}body.hud-mode #leftPanel,body.hud-mode #rightPanel{display:flex!important;visibility:visible!important}body.hud-mode #workspace{display:flex;align-items:flex-start;justify-content:center;padding:32px;overflow:auto}#hudScreen{position:relative;width:960px;height:540px;flex:none;transform-origin:top center;background:linear-gradient(180deg,#26394b,#172330 65%,#101923);border:1px solid #8193a8;box-shadow:0 16px 50px #0009;overflow:hidden}#hudScreen:before{content:'GAME VIEW · 1920 × 1080';position:absolute;right:12px;bottom:10px;color:#ffffff50;font-size:10px;letter-spacing:.1em;pointer-events:none}.hud-widget{position:absolute;min-width:20px;min-height:12px;padding:4px 7px;border:1px dashed #91bfff;background:#172331dd;color:#f3f6fc;font:13px/1.2 Arial,sans-serif;white-space:pre;cursor:move;user-select:none}.hud-widget.selected{outline:2px solid #f2c879;outline-offset:2px}.hud-widget.bar{height:12px;padding:0;background:#18212b;border:1px solid #9caabe}.hud-widget.bar:after{content:'';display:block;width:72%;height:100%;background:#c64f58}.hud-toolbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.hud-list button{width:100%;text-align:left;margin:3px 0}.hud-list button.active{background:#314f79;border-color:#80b4fc}.hud-hint{padding:9px;background:#15202d;border:1px solid #35465e;border-radius:7px;color:#a6b5c8;font-size:12px;line-height:1.5}.hud-mode-only{display:none}body.hud-mode .hud-mode-only{display:block}body.hud-mode #palette,body.hud-mode #layers,body.hud-mode #props,body.hud-mode #appearanceProps,body.hud-mode #hoverProps,body.hud-mode #actions,body.hud-mode #leftTabs,body.hud-mode #rightTabs,body.hud-mode #leftPanel [data-pane],body.hud-mode #emptyInspector{display:none!important}body.hud-mode #leftPanel #hudExplorer,body.hud-mode #rightPanel #hudInspector{display:block!important}
+
+/* Final HUD preview skin overrides legacy mock styling. */
+.hud-widget{position:absolute;min-width:0;min-height:0;padding:0;border:0;background:transparent;color:#fff;font:12px/1.2 Arial,sans-serif;white-space:pre;cursor:move;user-select:none}
+.hud-widget.selected{outline:2px solid #f2c879;outline-offset:3px}
+.hud-sprite{height:8px;box-sizing:border-box;border:1px solid #090e16;border-radius:2px;background:#202a38;box-shadow:0 1px 2px #0009;overflow:hidden;font-size:6px;text-align:center;line-height:7px}
+.sprite-bg{background:linear-gradient(#344255,#182331);border-color:#8293a8}
+.sprite-health{background:linear-gradient(#ff7a7a,#b72f45);border-color:#ffb0b0}
+.sprite-food{background:linear-gradient(#ffe18a,#c18a25);border-color:#fff0b8}
+.sprite-air{background:linear-gradient(#8be8ff,#2787bd);border-color:#c1f5ff}
+.sprite-panel{width:44px!important;height:44px!important;background:linear-gradient(135deg,#526b88,#1b2939);border:2px solid #d2e0f2;border-radius:5px}
+.hud-face{width:32px;height:32px;display:grid;place-items:center;background:linear-gradient(135deg,#e6b98e,#9a5f42);border:2px solid #f4d6a6;border-radius:4px;font-size:22px;color:#fff2d8;box-shadow:0 2px 5px #0009}
+.hud-compass{background:#101923dd;border:1px solid #8ea5c2;border-radius:4px;color:#eaf2ff}
 </style></head><body><header><div class="brand"><div class="brand-mark">GL</div><div><b>GamelifeHUD Studio</b><small id="modeLabel">Thiết kế giao diện Minecraft</small></div></div>
 <div class="toolbar-group"><button id="chooseFolder">Kết nối thư mục</button><button id="remoteLoad" hidden>Đọc menu host</button><button id="publish">Lưu tất cả</button><button id="remoteApply" class="primary" hidden>Apply &amp; Publish</button><button id="remoteTest" hidden>Test in Game</button>
 <details class="menu-pop"><summary>Project ▾</summary><div class="menu-body"><button id="openProject">Mở project JSON</button><button id="saveProject">Tải project JSON</button><button id="export">Lưu trang hiện tại</button><button id="remoteLogout" hidden>Ngắt kết nối host</button></div></details><input type="file" id="file" accept=".json,application/json"></div></header>
@@ -432,7 +444,7 @@ document.addEventListener('click',e=>{for(const menu of document.querySelectorAl
 
 let hudMode=false,hudDefs={},layoutDefs={},activeHud='',activeLayout='',hudNodes=[],hudSelected=-1;
 const hudScreen=$('hudScreen');
-function hudDefault(){return {name:'status',x:2,y:4,layouts:[{name:'status',x:2,y:4}]}}
+function hudDefault(){return {name:'status',x:2,y:78,layouts:[{name:'status',x:2,y:78}]}}
 function layoutDefault(name){return {name,x:0,y:0,images:[],texts:[],heads:[],compasses:[]}}
 function hudYaml(){let o={};for(const [key,v] of Object.entries(hudDefs)){o[key]={layouts:{}};v.layouts.forEach((l,i)=>o[key].layouts[i+1]={name:l.name,x:l.x,y:l.y})}return Object.entries(o).map(([k,v])=>k+':\\n  layouts:\\n'+Object.entries(v.layouts).map(([i,l])=>'    '+i+':\\n      name: '+l.name+'\\n      x: '+l.x+'\\n      y: '+l.y).join('\\n')).join('\\n')+'\\n'}
 function layoutYaml(){let o={};for(const [key,v] of Object.entries(layoutDefs)){let q=[key+':', '  x: '+(v.x||0),'  y: '+(v.y||0)];for(const type of ['images','texts','heads','compasses'])if(v[type]?.length){q.push('  '+type+':');v[type].forEach((e,i)=>{q.push('    '+(i+1)+':');for(const [k,val] of Object.entries(e))if(val!==undefined&&val!==''&&val!==null)q.push('      '+k+': '+(typeof val==='string'?JSON.stringify(val):val))})}o[key]=q.join('\\n')}return Object.values(o).join('\\n')+'\\n'}
@@ -449,7 +461,7 @@ function hudRender(){
  entries.sort((a,b)=>(Number(a.item.layer)||0)-(Number(b.item.layer)||0));
  for(const {type,item} of entries){
   const el=document.createElement('div');
-  el.className='hud-widget'+(type==='images'?' hud-image':'')+(type==='heads'?' hud-head':'')+(type==='texts'?' hud-text':'')+(type==='compasses'?' hud-compass':'');
+  el.className='hud-widget'+(type==='images'?' hud-image':'')+(type==='heads'?' hud-head':'')+(type==='texts'?' hud-text':'')+(type==='compasses'?' hud-compass':'')+(hudNodes.length===hudSelected?' selected':'');
   const x=ax+(Number(v.x)||0)*px+(Number(item.x)||0)*px;
   const y=ay+(Number(v.y)||0)*px+(Number(item.y)||0)*px;
   Object.assign(el.style,{left:x+'px',top:y+'px',zIndex:String(Number(item.layer)||0),transform:'scale('+((Number(item.scale)||1)*px)+')',transformOrigin:'top left'});
