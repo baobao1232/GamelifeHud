@@ -198,6 +198,11 @@ public final class HudEnginePlugin extends JavaPlugin {
         return service;
     }
 
+    /** Resource-pack delivery, or null when automatic delivery is disabled. */
+    PackDelivery delivery() {
+        return delivery;
+    }
+
     /** Where other plugins publish values for HUD patterns. */
     public ValueRegistry values() {
         return values;
