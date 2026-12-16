@@ -51,7 +51,8 @@ final class StudioHttp {
             try{
                 String route=path.substring("/studio/api/".length());
                 if(method.equals("GET")&&route.equals("images")){json(x,main(()->listYaml("images")));return;}
-                if(route.startsWith("image/")){String id=route.substring(6);checkId(id);Path file=root.resolve("images").resolve(id+".yml").normalize();if(!file.startsWith(root.resolve("images")))throw new IllegalArgumentException("Invalid image path");if(method.equals("GET")){json(x,main(()->readYaml(file)));return;}}
+                if(method.equals("GET")&&route.equals("hud-assets")){json(x,listHudAssets());return;}
+                if(route.startsWith("image/")){String id=route.substring(6);checkId(id);Path file=root.resolve("images").resolve(id+".yml").normalize();if(!file.startsWith(root.resolve("images")))throw new IllegalArgumentException("Invalid image path");if(method.equals("GET")){json(x,main(()->readYaml(file)));return;}if(method.equals("PUT")){byte[] body=body(x,MAX_YAML);saveImageYaml(file,id,body);json(x,Map.of("saved",id));return;}}
                 if(method.equals("GET")&&route.equals("huds")){
                     json(x,main(()->listYaml("huds")));return;
                 }
@@ -165,6 +166,30 @@ final class StudioHttp {
             if(Files.exists(file)){Path backup=root.resolve("studio/backups");Files.createDirectories(backup);atomicWrite(backup.resolve(id+".yml"),Files.readAllBytes(file));}
             atomicWrite(file,body);
         }finally{Files.deleteIfExists(tmp);}
+    }
+    private List<String> listHudAssets()throws IOException{
+        Path base=root.resolve("assets").normalize();
+        if(!Files.isDirectory(base)||Files.isSymbolicLink(base))return List.of();
+        List<String> result=new ArrayList<>();
+        try(var files=Files.walk(base,8)){
+            files.filter(f->Files.isRegularFile(f,LinkOption.NOFOLLOW_LINKS)&&!Files.isSymbolicLink(f))
+                .filter(f->f.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".png"))
+                .forEach(f->{String rel=base.relativize(f).toString().replace(File.separatorChar,'/');if(rel.matches("(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_.-]+\\.png")&&rel.length()<=200)result.add(rel);});
+        }
+        result.sort(String.CASE_INSENSITIVE_ORDER);
+        return result.size()>2000?result.subList(0,2000):result;
+    }
+    private void saveImageYaml(Path file,String id,byte[] body)throws Exception{
+        Path dir=file.getParent();
+        if(Files.isSymbolicLink(dir)||Files.isSymbolicLink(file))throw new IllegalArgumentException("Symlinks not allowed");
+        YamlConfiguration yaml=new YamlConfiguration();yaml.loadFromString(new String(body,StandardCharsets.UTF_8));
+        if(yaml.getKeys(false).isEmpty()||yaml.getKeys(false).size()>100)throw new IllegalArgumentException("Invalid image YAML");
+        String asset=yaml.getString("file","");
+        if(asset.isBlank()||!asset.matches("(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_.-]+\\.png")||asset.contains(".."))throw new IllegalArgumentException("Image file must be a PNG inside assets/");
+        Path base=root.resolve("assets").normalize(),target=base.resolve(asset).normalize();
+        if(!target.startsWith(base)||!Files.isRegularFile(target)||Files.isSymbolicLink(target))throw new IllegalArgumentException("Asset not found inside assets/");
+        if(Files.exists(file)){Path backup=root.resolve("studio/backups/images");Files.createDirectories(backup);atomicWrite(backup.resolve(id+".yml"),Files.readAllBytes(file));}
+        atomicWrite(file,body);
     }
     private List<String> listYaml(String folder)throws IOException{
         Path dir=root.resolve(folder);
