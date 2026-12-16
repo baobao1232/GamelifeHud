@@ -155,7 +155,7 @@ public final class TextCompiler {
                 double sheetAscent = fromVanilla ? TALL_SHEET_ASCENT : fontScale;
                 top = (int) Math.round(baseline - sheetAscent * height / (double) page.cellHeight());
             }
-            int ascent = Encoding.ascent(stateId, Math.max(0, top));
+            int ascent = Encoding.ascent(stateId, top);
             int advance = ImageCompiler.advance(page.cellWidth(), page.cellHeight(), height);
 
             List<String> rows = new ArrayList<>();
