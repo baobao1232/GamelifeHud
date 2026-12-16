@@ -668,8 +668,8 @@ async function hudChooseAsset(){
  const response=await(await remoteApi('image/'+encodeURIComponent(node.name))).json();
  let yaml=String(response.yaml||'');
  if(!yaml.trim())throw Error('Image definition '+node.name+' không có YAML.');
- if(/^\\s*file\\s*:/m.test(yaml))yaml=yaml.replace(/^([ \\t]*file\\s*:\\s*).*$/m,'$1"'+chosen.replace(/\\/g,'/')+'"');
- else yaml=yaml.replace(/^(\\s*[^\\s#][^\\n]*:\\s*(?:\\n|$))/,'$1  file: "'+chosen.replace(/\\/g,'/')+'"');
+ if(/^\s*file\s*:/m.test(yaml))yaml=yaml.replace(/^([ \t]*file\s*:\s*).*$/m,'$1"'+chosen.replace(/\\/g,'/')+'"');
+ else yaml=yaml.replace(/^(\s*[^\s#][^\n]*:\s*(?:\n|$))/,'$1  file: "'+chosen.replace(/\\/g,'/')+'"');
  await remoteApi('image/'+encodeURIComponent(node.name),'PUT',yaml);
  const def=hudImageDefs[node.name]||{scale:1};def.file=chosen;hudImageDefs[node.name]=def;
  $('hudAssetPath').textContent=chosen;hudRender();status('Đã gán texture '+chosen+' cho '+node.name+'.');
