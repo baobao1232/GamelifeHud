@@ -53,6 +53,19 @@ body.hide-left main{grid-template-columns:0 minmax(0,1fr) var(--right,318px)}bod
 @media(max-width:650px){.library{width:calc(100vw - 12px);height:calc(100dvh - 12px)}.library-header,.library-filter,.library-footer{padding:10px}.library-grid{padding:10px;gap:10px}.library-filter input{max-width:none;margin-left:0;flex-basis:100%}}
 
 /* Visual HUD editor: shares Studio's dark panels and canvas language. */
+
+/* Clean pixel-scale HUD preview */
+.hud-widget{position:absolute;min-width:0;min-height:0;padding:0;border:0;background:transparent;color:#fff;font:12px/1.2 Arial,sans-serif;white-space:pre;cursor:move;user-select:none}
+.hud-widget.selected{outline:2px solid #f2c879;outline-offset:3px}
+.hud-sprite{height:8px;box-sizing:border-box;border:1px solid #090e16;border-radius:2px;background:#202a38;box-shadow:0 1px 2px #0009;overflow:hidden;font-size:6px;text-align:center;line-height:7px}
+.sprite-bg{background:linear-gradient(#344255,#182331);border-color:#8293a8}
+.sprite-health{background:linear-gradient(#ff7a7a,#b72f45);border-color:#ffb0b0}
+.sprite-food{background:linear-gradient(#ffe18a,#c18a25);border-color:#fff0b8}
+.sprite-air{background:linear-gradient(#8be8ff,#2787bd);border-color:#c1f5ff}
+.sprite-panel{width:44px!important;height:44px!important;background:linear-gradient(135deg,#526b88,#1b2939);border:2px solid #d2e0f2;border-radius:5px}
+.hud-face{width:32px;height:32px;display:grid;place-items:center;background:linear-gradient(135deg,#e6b98e,#9a5f42);border:2px solid #f4d6a6;border-radius:4px;font-size:22px;color:#fff2d8;box-shadow:0 2px 5px #0009}
+.hud-compass{background:#101923dd;border:1px solid #8ea5c2;border-radius:4px;color:#eaf2ff}
+
 #hudEditorButton{border-color:#5c86b8}body.hud-mode main{grid-template-columns:250px minmax(0,1fr) 300px}body.hud-mode #leftPanel,body.hud-mode #rightPanel{display:flex!important;visibility:visible!important}body.hud-mode #workspace{display:flex;align-items:flex-start;justify-content:center;padding:32px;overflow:auto}#hudScreen{position:relative;width:960px;height:540px;flex:none;transform-origin:top center;background:linear-gradient(180deg,#26394b,#172330 65%,#101923);border:1px solid #8193a8;box-shadow:0 16px 50px #0009;overflow:hidden}#hudScreen:before{content:'GAME VIEW · 1920 × 1080';position:absolute;right:12px;bottom:10px;color:#ffffff50;font-size:10px;letter-spacing:.1em;pointer-events:none}.hud-widget{position:absolute;min-width:20px;min-height:12px;padding:4px 7px;border:1px dashed #91bfff;background:#172331dd;color:#f3f6fc;font:13px/1.2 Arial,sans-serif;white-space:pre;cursor:move;user-select:none}.hud-widget.selected{outline:2px solid #f2c879;outline-offset:2px}.hud-widget.bar{height:12px;padding:0;background:#18212b;border:1px solid #9caabe}.hud-widget.bar:after{content:'';display:block;width:72%;height:100%;background:#c64f58}.hud-toolbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.hud-list button{width:100%;text-align:left;margin:3px 0}.hud-list button.active{background:#314f79;border-color:#80b4fc}.hud-hint{padding:9px;background:#15202d;border:1px solid #35465e;border-radius:7px;color:#a6b5c8;font-size:12px;line-height:1.5}.hud-mode-only{display:none}body.hud-mode .hud-mode-only{display:block}body.hud-mode #palette,body.hud-mode #layers,body.hud-mode #props,body.hud-mode #appearanceProps,body.hud-mode #hoverProps,body.hud-mode #actions,body.hud-mode #leftTabs,body.hud-mode #rightTabs,body.hud-mode #leftPanel [data-pane],body.hud-mode #emptyInspector{display:none!important}body.hud-mode #leftPanel #hudExplorer,body.hud-mode #rightPanel #hudInspector{display:block!important}
 </style></head><body><header><div class="brand"><div class="brand-mark">GL</div><div><b>GamelifeHUD Studio</b><small id="modeLabel">Thiết kế giao diện Minecraft</small></div></div>
 <div class="toolbar-group"><button id="chooseFolder">Kết nối thư mục</button><button id="remoteLoad" hidden>Đọc menu host</button><button id="publish">Lưu tất cả</button><button id="remoteApply" class="primary" hidden>Apply &amp; Publish</button><button id="remoteTest" hidden>Test in Game</button>
@@ -420,13 +433,51 @@ document.addEventListener('click',e=>{for(const menu of document.querySelectorAl
 let hudMode=false,hudDefs={},layoutDefs={},activeHud='',activeLayout='',hudNodes=[],hudSelected=-1;
 const hudScreen=$('hudScreen');
 function hudDefault(){return {name:'status',x:2,y:4,layouts:[{name:'status',x:2,y:4}]}}
-function layoutDefault(name){return {name,x:0,y:0,images:[],texts:[{name:'default',pattern:'[health]/[max_health]',x:0,y:0,scale:1,color:'white',align:'left',outline:1,layer:1}],heads:[],compasses:[]}}
+function layoutDefault(name){return {name,x:0,y:0,images:[],texts:[],heads:[],compasses:[]}}
 function hudYaml(){let o={};for(const [key,v] of Object.entries(hudDefs)){o[key]={layouts:{}};v.layouts.forEach((l,i)=>o[key].layouts[i+1]={name:l.name,x:l.x,y:l.y})}return Object.entries(o).map(([k,v])=>k+':\\n  layouts:\\n'+Object.entries(v.layouts).map(([i,l])=>'    '+i+':\\n      name: '+l.name+'\\n      x: '+l.x+'\\n      y: '+l.y).join('\\n')).join('\\n')+'\\n'}
 function layoutYaml(){let o={};for(const [key,v] of Object.entries(layoutDefs)){let q=[key+':', '  x: '+(v.x||0),'  y: '+(v.y||0)];for(const type of ['images','texts','heads','compasses'])if(v[type]?.length){q.push('  '+type+':');v[type].forEach((e,i)=>{q.push('    '+(i+1)+':');for(const [k,val] of Object.entries(e))if(val!==undefined&&val!==''&&val!==null)q.push('      '+k+': '+(typeof val==='string'?JSON.stringify(val):val))})}o[key]=q.join('\\n')}return Object.values(o).join('\\n')+'\\n'}
 function hudParse(raw){let result={},current='',layout=null;for(const line of raw.split(/\r?\n/)){let m=line.match(/^([a-z0-9_-]+):\s*$/);if(m){current=m[1];result[current]={layouts:[]};layout=null;continue}m=line.match(/^\s*name:\s*([a-z0-9_-]+)/);if(m&&current){layout={name:m[1],x:0,y:0};result[current].layouts.push(layout);continue}m=line.match(/^\s*x:\s*(-?[\d.]+)/);if(m&&layout){layout.x=Number(m[1]);continue}m=line.match(/^\s*y:\s*(-?[\d.]+)/);if(m&&layout)layout.y=Number(m[1])}return result}
 function layoutParse(raw){let result={},key='',section='',node=null;for(const line of raw.split(/\r?\n/)){let m=line.match(/^([a-z0-9_-]+):\s*$/);if(m){key=m[1];result[key]=layoutDefault(key);section='';node=null;continue}m=line.match(/^  (images|texts|heads|compasses):\s*$/);if(m){section=m[1];continue}m=line.match(/^    \d+:\s*$/);if(m&&key&&section){node={};result[key][section].push(node);continue}m=line.match(/^      ([a-z-]+):\s*(.*)$/);if(m&&node){let val=m[2].trim();try{val=JSON.parse(val)}catch{}node[m[1]]= /^-?\d+(?:\.\d+)?$/.test(val)?Number(val):val}}return result}
-function hudRender(){hudScreen.replaceChildren();let v=layoutDefs[activeLayout]||layoutDefault(activeLayout),anchor=(hudDefs[activeHud]?.layouts||[]).find(x=>x.name===activeLayout)||{x:50,y:50};hudNodes=[];for(const type of ['texts','images','heads','compasses'])for(const item of v[type]||[]){let el=document.createElement('div');el.className='hud-widget'+(type==='images'?' bar':'')+(hudNodes.length===hudSelected?' selected':'');el.textContent=type==='texts'?(item.pattern||'Text'):type==='images'?'████████████':type==='heads'?'[PLAYER HEAD]':'N ↑';el.style.left=(Number(anchor.x)*9.6+Number(item.x||0))+'px';el.style.top=(Number(anchor.y)*5.4+Number(item.y||0))+'px';el.style.transform='translate(-50%,-50%) scale('+(Number(item.scale)||1)+')';el.style.color=item.color||'#f3f6fc';el.onpointerdown=ev=>{ev.preventDefault();hudSelected=hudNodes.indexOf(item);let sx=ev.clientX,sy=ev.clientY,ox=Number(item.x||0),oy=Number(item.y||0);el.setPointerCapture(ev.pointerId);el.onpointermove=e=>{item.x=Math.round(ox+(e.clientX-sx)*960/hudScreen.clientWidth);item.y=Math.round(oy+(e.clientY-sy)*540/hudScreen.clientHeight);el.style.left=(Number(anchor.x)*9.6+item.x)+'px';el.style.top=(Number(anchor.y)*5.4+item.y)+'px';hudInspectorRender()};el.onpointerup=()=>hudRender()};el.onclick=()=>{hudSelected=hudNodes.indexOf(item);hudRender()};hudNodes.push(item);hudScreen.append(el)}hudLayersRender();hudInspectorRender()}
-function hudLayersRender(){let root=$('hudLayers');root.replaceChildren();hudNodes.forEach((n,i)=>{let b=document.createElement('button');b.textContent=(n.name||n.pattern||'element '+(i+1));b.classList.toggle('active',i===hudSelected);b.onclick=()=>{hudSelected=i;hudRender()};root.append(b)})}
+function hudRender(){
+ hudScreen.replaceChildren();
+ const v=layoutDefs[activeLayout]||layoutDefault(activeLayout);
+ const anchor=(hudDefs[activeHud]?.layouts||[]).find(x=>x.name===activeLayout)||{x:2,y:78};
+ const px=0.5, ax=Number(anchor.x??2)*9.6, ay=Number(anchor.y??78)*5.4;
+ hudNodes=[];
+ const entries=[];
+ for(const type of ['images','heads','texts','compasses']) for(const item of v[type]||[]) entries.push({type,item});
+ entries.sort((a,b)=>(Number(a.item.layer)||0)-(Number(b.item.layer)||0));
+ for(const {type,item} of entries){
+  const el=document.createElement('div');
+  el.className='hud-widget'+(type==='images'?' hud-image':'')+(type==='heads'?' hud-head':'')+(type==='texts'?' hud-text':'')+(type==='compasses'?' hud-compass':'');
+  const x=ax+(Number(v.x)||0)*px+(Number(item.x)||0)*px;
+  const y=ay+(Number(v.y)||0)*px+(Number(item.y)||0)*px;
+  Object.assign(el.style,{left:x+'px',top:y+'px',zIndex:String(Number(item.layer)||0),transform:'scale('+((Number(item.scale)||1)*px)+')',transformOrigin:'top left'});
+  if(type==='texts'){
+   el.textContent=item.pattern||'Text';el.style.color=item.color==='white'?'#fff':item.color||'#fff';el.style.textAlign=item.align||'left';el.style.border='1px dashed #91bfff';el.style.background='#101923dd';el.style.padding='2px 4px';
+  }else if(type==='images'){
+   const key=String(item.name||'').toLowerCase();
+   el.classList.add('hud-sprite',key.includes('background')?'sprite-bg':key.includes('health')?'sprite-health':key.includes('food')?'sprite-food':key.includes('air')?'sprite-air':'sprite-panel');
+   el.textContent=key.includes('background')?'':key.replace('bar_','').toUpperCase();
+   el.style.width=(key.includes('background')?42:40)+'px';el.style.height='8px';
+  }else if(type==='heads'){
+   el.classList.add('hud-face');el.textContent='☺';el.title=item.name||'Player head';
+  }else{
+   el.classList.add('hud-compass');el.textContent='N  ·  NE  ·  E  ·  SE';el.style.padding='4px 8px';
+  }
+  el.onpointerdown=ev=>{
+   ev.preventDefault();hudSelected=hudNodes.indexOf(item);
+   const sx=ev.clientX,sy=ev.clientY,ox=Number(item.x)||0,oy=Number(item.y)||0;
+   el.setPointerCapture(ev.pointerId);
+   el.onpointermove=e=>{item.x=Math.round(ox+(e.clientX-sx)/(px*(Number(item.scale)||1)));item.y=Math.round(oy+(e.clientY-sy)/(px*(Number(item.scale)||1)));el.style.left=(ax+(Number(v.x)||0)*px+item.x*px)+'px';el.style.top=(ay+(Number(v.y)||0)*px+item.y*px)+'px';hudInspectorRender()};
+   el.onpointerup=()=>{el.onpointermove=null;hudRender()};
+   hudLayersRender();hudInspectorRender();
+  };
+  el.onclick=()=>{hudSelected=hudNodes.indexOf(item);hudRender()};
+  hudNodes.push(item);hudScreen.append(el);
+ }
+ hudLayersRender();hudInspectorRender();
+}function hudLayersRender(){let root=$('hudLayers');root.replaceChildren();hudNodes.forEach((n,i)=>{let b=document.createElement('button');b.textContent=(n.name||n.pattern||'element '+(i+1));b.classList.toggle('active',i===hudSelected);b.onclick=()=>{hudSelected=i;hudRender()};root.append(b)})}
 function hudInspectorRender(){let n=hudNodes[hudSelected],anchor=(hudDefs[activeHud]?.layouts||[]).find(x=>x.name===activeLayout)||{x:50,y:50};$('hudAnchorX').value=anchor.x??50;$('hudAnchorY').value=anchor.y??50;$('hudX').value=n?.x??0;$('hudY').value=n?.y??0;$('hudScale').value=n?.scale??1;$('hudLayer').value=n?.layer??0;$('hudPattern').value=n?.pattern??n?.name??'';$('hudColor').value=n?.color??'white';$('hudAsset').value=n?.name??'';for(const id of ['hudX','hudY','hudScale','hudLayer','hudPattern','hudColor','hudAsset'])$(id).disabled=!n}
 function hudRefreshSelects(){opt($('hudSelect'),Object.keys(hudDefs),activeHud);let h=hudDefs[activeHud];opt($('layoutSelect'),h?.layouts.map(x=>x.name)||Object.keys(layoutDefs),activeLayout)}
 async function hudLoad(){const hs=await(await remoteApi('huds')).json(),ls=await(await remoteApi('layouts')).json();hudDefs={};layoutDefs={};for(const id of hs){let raw=(await(await remoteApi('hud/'+encodeURIComponent(id))).json()).yaml;Object.assign(hudDefs,hudParse(raw))}for(const id of ls){let raw=(await(await remoteApi('layout/'+encodeURIComponent(id))).json()).yaml;Object.assign(layoutDefs,layoutParse(raw))}if(!Object.keys(hudDefs).length)hudDefs={default:hudDefault()};if(!Object.keys(layoutDefs).length)layoutDefs={status:layoutDefault('status')};activeHud=Object.keys(hudDefs)[0];activeLayout=hudDefs[activeHud].layouts[0]?.name||Object.keys(layoutDefs)[0];hudRefreshSelects();hudRender();status('Đã tải cấu hình HUD: '+Object.keys(hudDefs).length+' HUD · '+Object.keys(layoutDefs).length+' layout')}
