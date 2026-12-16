@@ -66,8 +66,14 @@ hide-vanilla-hud:
   level-text: false
 
 huds:
-  # Những HUD mà mọi người chơi sẽ nhìn thấy khi vào server.
-  # Để trống [] nghĩa là hiển thị tất cả HUD đã được biên dịch.
+  # HUD chính tự động hiển thị cho người chơi khi vào server.
+  # Mặc định [] = KHÔNG tự hiển thị HUD nào; người chơi chỉ thấy HUD khi
+  # quản trị viên cấu hình danh sách bên dưới hoặc chạy lệnh/test.
+  # Ví dụ:
+  # default:
+  #   - status
+  #   - coords
+  #   - compass
   default: []
 
   # Số tick giữa mỗi lần cập nhật HUD.
