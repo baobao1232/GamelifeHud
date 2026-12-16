@@ -50,7 +50,7 @@ final class StudioHttp {
             if(!requests.tryAcquire()){reply(x,429,"text/plain","Studio busy");return;}
             try{
                 String route=path.substring("/studio/api/".length());
-                if(method.equals("GET")&&route.equals("images")){json(x,main(()->listYaml("images")));return;}
+                if(method.equals("GET")&&route.equals("images")){json(x,main(this::listImageIds));return;}
                 if(method.equals("GET")&&route.equals("hud-assets")){json(x,listHudAssets());return;}
                 if(route.startsWith("image/")){String id=route.substring(6);checkId(id);if(method.equals("GET")){json(x,main(()->readImageYaml(id)));return;}if(method.equals("PUT")){byte[] body=body(x,MAX_YAML);main(()->{saveImageYaml(id,body);return true;});json(x,Map.of("saved",id));return;}}
                 if(method.equals("GET")&&route.equals("huds")){
@@ -178,6 +178,19 @@ final class StudioHttp {
         }
         result.sort(String.CASE_INSENSITIVE_ORDER);
         return result.size()>2000?result.subList(0,2000):result;
+    }
+    private List<String> listImageIds()throws IOException{
+        Path dir=root.resolve("images");
+        if(!Files.isDirectory(dir)||Files.isSymbolicLink(dir))return List.of();
+        Set<String> ids=new TreeSet<>();
+        try(var files=Files.list(dir)){
+            for(Path file:files.filter(f->Files.isRegularFile(f,LinkOption.NOFOLLOW_LINKS)&&!Files.isSymbolicLink(f)&&f.getFileName().toString().matches("[a-z0-9_-]{1,64}\\.yml")).toList()){
+                if(Files.size(file)>MAX_YAML)continue;
+                YamlConfiguration cfg=YamlConfiguration.loadConfiguration(file.toFile());
+                ids.addAll(cfg.getKeys(false));
+            }
+        }
+        return List.copyOf(ids);
     }
     private Path findImageDefinition(String id)throws IOException{
         Path dir=root.resolve("images");
