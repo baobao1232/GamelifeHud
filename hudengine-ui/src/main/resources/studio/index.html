@@ -535,7 +535,7 @@ $('fit').onclick=()=>{let w=$('workspace');if(hudMode){let vw=960,vh=540;let z=M
 $('modeLabel').textContent=remote?'Remote Studio · chỉnh sửa trên host':'Local Studio · chỉnh sửa trên máy';
 document.addEventListener('click',e=>{for(const menu of document.querySelectorAll('.menu-pop[open]'))if(!menu.contains(e.target)||e.target.closest('.menu-body button'))menu.open=false});
 
-let hudMode=false,hudDefs={},layoutDefs={},hudImageDefs={},activeHud='',activeLayout='',hudNodes=[],hudSelected=-1,hudMulti=new Set(),hudSelectionBox=null;
+let hudMode=false,hudDefs={},layoutDefs={},hudImageDefs={},activeHud='',activeLayout='',hudNodes=[],hudNodeTypes=[],hudSelected=-1,hudMulti=new Set(),hudSelectionBox=null;
 const hudScreen=$('hudScreen');
 const hudPresetCatalog={
  survival:{label:'Survival Classic',desc:'Thanh máu và thức ăn cùng chân dung.',layouts:[
@@ -579,7 +579,7 @@ function hudRender(){
  const px=Math.max(1,Math.min(4,Number($('hudGuiScale')?.value)||2)), viewZoom=Number($('zoom').value)||1, viewportW=960, viewportH=540, ax=Number(anchor.x??2)*viewportW/100, ay=Number(anchor.y??78)*viewportH/100;
 hudScreen.style.width=viewportW+'px';hudScreen.style.height=viewportH+'px';
  hudScreen.style.transform='none';hudScreen.style.zoom=String(viewZoom);
- hudNodes=[];
+ hudNodes=[];hudNodeTypes=[];
  const entries=[];
  for(const type of ['images','heads','texts','compasses']) for(const item of v[type]||[]) entries.push({type,item});
  entries.sort((a,b)=>(Number(a.item.layer)||0)-(Number(b.item.layer)||0));
@@ -629,7 +629,7 @@ hudScreen.style.width=viewportW+'px';hudScreen.style.height=viewportH+'px';
    el.onpointerup=()=>{el.onpointermove=null;hudRender()};
    hudLayersRender();hudInspectorRender();hudRenderSelectionStyles();
   };
-  hudNodes.push(item);hudScreen.append(el);
+  hudNodes.push(item);hudNodeTypes.push(type);hudScreen.append(el);
  }
  hudLayersRender();hudInspectorRender();
 }function hudRenderSelectionStyles(){hudScreen.querySelectorAll('.hud-widget').forEach((el,i)=>{el.classList.toggle('selected',hudMulti.has(i));el.classList.toggle('primary-selected',i===hudSelected)})}
@@ -644,7 +644,7 @@ function hudBeginMarquee(ev){
 hudScreen.addEventListener('pointerdown',hudBeginMarquee);
 function hudLayersRender(){let root=$('hudLayers');root.replaceChildren();hudNodes.forEach((n,i)=>{let b=document.createElement('button');b.textContent=(n.name||n.pattern||'element '+(i+1));b.classList.toggle('active',hudMulti.has(i));b.onclick=ev=>{if(ev.ctrlKey||ev.metaKey){if(hudMulti.has(i))hudMulti.delete(i);else hudMulti.add(i)}else{hudMulti.clear();hudMulti.add(i)}hudSelected=i;hudRender()};root.append(b)})}
 async function hudChooseAsset(){
- const node=hudNodes[hudSelected];if(!node||!node.name)throw Error('Chọn một Image trước.');
+ const node=hudNodes[hudSelected];if(!node||!node.name||hudNodeTypes[hudSelected]!=='images')throw Error('Chọn một thành phần Image trước.');
  if(!remote||!studioToken)throw Error('Kết nối host trước khi chọn asset.');
  const files=await(await remoteApi('hud-assets')).json();
  if(!Array.isArray(files)||!files.length)throw Error('Chưa có PNG trong thư mục assets/. Hãy chép ảnh vào plugins/GamelifeHUD/assets/ rồi tải lại.');
@@ -674,7 +674,7 @@ async function hudChooseAsset(){
  const def=hudImageDefs[node.name]||{scale:1};def.file=chosen;hudImageDefs[node.name]=def;
  $('hudAssetPath').textContent=chosen;hudRender();status('Đã gán texture '+chosen+' cho '+node.name+'.');
 }
-function hudInspectorRender(){let n=hudNodes[hudSelected],anchor=(hudDefs[activeHud]?.layouts||[]).find(x=>x.name===activeLayout)||{x:50,y:50};$('hudAnchorX').value=anchor.x??50;$('hudAnchorY').value=anchor.y??50;$('hudX').value=n?.x??0;$('hudY').value=n?.y??0;$('hudScale').value=n?.scale??1;$('hudLayer').value=n?.layer??0;$('hudPattern').value=n?.pattern??n?.name??'';$('hudColor').value=n?.color??'white';$('hudAsset').value=n?.name??'';$('hudAssetPath').textContent=n?.name&&hudImageDefs[n.name]?.file?hudImageDefs[n.name].file:'';$('hudBrowseAsset').disabled=!n||!n.name;for(const id of ['hudX','hudY','hudScale','hudLayer','hudPattern','hudColor','hudAsset'])$(id).disabled=!n}
+function hudInspectorRender(){let n=hudNodes[hudSelected],anchor=(hudDefs[activeHud]?.layouts||[]).find(x=>x.name===activeLayout)||{x:50,y:50};$('hudAnchorX').value=anchor.x??50;$('hudAnchorY').value=anchor.y??50;$('hudX').value=n?.x??0;$('hudY').value=n?.y??0;$('hudScale').value=n?.scale??1;$('hudLayer').value=n?.layer??0;$('hudPattern').value=n?.pattern??n?.name??'';$('hudColor').value=n?.color??'white';$('hudAsset').value=n?.name??'';$('hudAssetPath').textContent=n?.name&&hudImageDefs[n.name]?.file?hudImageDefs[n.name].file:'';$('hudBrowseAsset').disabled=!n||!n.name||hudNodeTypes[hudSelected]!=='images';for(const id of ['hudX','hudY','hudScale','hudLayer','hudPattern','hudColor','hudAsset'])$(id).disabled=!n}
 function hudRefreshSelects(){opt($('hudSelect'),Object.keys(hudDefs),activeHud);let h=hudDefs[activeHud];opt($('layoutSelect'),h?.layouts.map(x=>x.name)||Object.keys(layoutDefs),activeLayout)}
 async function hudLoad(){const hs=await(await remoteApi('huds')).json(),ls=await(await remoteApi('layouts')).json(),is=await(await remoteApi('images')).json();hudDefs={};layoutDefs={};hudImageDefs={};for(const id of is){try{const raw=(await(await remoteApi('image/'+encodeURIComponent(id))).json()).yaml||'';const file=raw.match(/^\\s*file:\\s*[\"']?([^\\r\\n\"']+)/m)?.[1]?.trim();const scale=raw.match(/^\\s+scale:\\s*([0-9.]+)/m)?.[1];if(file)hudImageDefs[id]={file,scale:Number(scale)||1}}catch(e){}}for(const id of hs){let raw=(await(await remoteApi('hud/'+encodeURIComponent(id))).json()).yaml;Object.assign(hudDefs,hudParse(raw))}for(const id of ls){let raw=(await(await remoteApi('layout/'+encodeURIComponent(id))).json()).yaml;Object.assign(layoutDefs,layoutParse(raw))}if(!Object.keys(hudDefs).length)hudDefs={default:hudDefault()};if(!Object.keys(layoutDefs).length)layoutDefs={status:layoutDefault('status')};activeHud=Object.keys(hudDefs)[0];activeLayout=hudDefs[activeHud].layouts[0]?.name||Object.keys(layoutDefs)[0];hudRefreshSelects();hudRender();status('Đã tải cấu hình HUD: '+Object.keys(hudDefs).length+' HUD · '+Object.keys(layoutDefs).length+' layout')}
 function hudSwitch(on){hudMode=on;try{localStorage.setItem('gamelifehud-studio-editor-mode',on?'hud':'dialog')}catch(e){}document.body.classList.toggle('hud-mode',on);$('hudScreen').hidden=!on;$('wrap').hidden=on;$('hudEditorButton').classList.toggle('active',on);$('modeLabel').textContent=on?'Visual HUD Editor · HUD & Layout':'Thiết kế giao diện Minecraft';if(remote)$('remoteLoad').textContent=on?'Đọc HUD host':'Đọc menu host';if(on){if(Number($('zoom').value)>1){$('zoom').value='1'}if(remote&&studioToken)hudLoad().catch(e=>status('Không tải được HUD: '+e.message));else{hudDefs={default:hudDefault()};layoutDefs={status:layoutDefault('status')};activeHud='default';activeLayout='status';hudRefreshSelects();hudRender();status('HUD Editor · kết nối host để tải và lưu cấu hình')}}else render()}
