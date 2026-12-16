@@ -52,6 +52,17 @@ final class StudioHttp {
                 String route=path.substring("/studio/api/".length());
                 if(method.equals("GET")&&route.equals("images")){json(x,main(this::listImageIds));return;}
                 if(method.equals("GET")&&route.equals("hud-assets")){json(x,listHudAssets());return;}
+                if(method.equals("POST")&&route.startsWith("hud-assets/")){
+                    String name=route.substring("hud-assets/".length());
+                    if(!name.matches("(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_.-]+\\.png")||name.contains("..")||name.length()>200)throw new IllegalArgumentException("Invalid HUD asset filename");
+                    byte[] png=body(x,MAX_PNG);checkPng(png);
+                    Path base=root.resolve("assets").normalize(),file=base.resolve(name).normalize();
+                    if(!file.startsWith(base))throw new IllegalArgumentException("Invalid asset path");
+                    for(Path part=file.getParent();part!=null&&part.startsWith(base);part=part.getParent())if(Files.isSymbolicLink(part))throw new IllegalArgumentException("Symlinks not allowed");
+                    if(Files.exists(file,LinkOption.NOFOLLOW_LINKS)&&Files.isSymbolicLink(file))throw new IllegalArgumentException("Symlinks not allowed");
+                    main(()->{if(Files.exists(file))throw new IllegalArgumentException("Asset already exists: "+name);atomicWrite(file,png);return true;});
+                    json(x,Map.of("saved",name));return;
+                }
                 if(route.startsWith("image/")){String id=route.substring(6);checkId(id);if(method.equals("GET")){json(x,main(()->readImageYaml(id)));return;}if(method.equals("PUT")){byte[] body=body(x,MAX_YAML);main(()->{saveImageYaml(id,body);return true;});json(x,Map.of("saved",id));return;}}
                 if(method.equals("GET")&&route.equals("huds")){
                     json(x,main(()->listYaml("huds")));return;
