@@ -221,7 +221,17 @@ public final class Model {
             return out;
         }
         try (Stream<Path> stream = Files.list(dir)) {
-            for (Path file : stream.filter(p -> p.getFileName().toString().endsWith(".yml")).sorted().toList()) {
+            // The bundled starter configs historically group several root definitions in
+            // default.yml/main.yml. Studio now saves one definition per file, so load those
+            // aggregate starter files first; the per-ID files must win when both exist.
+            Comparator<Path> order = Comparator
+                    .comparingInt((Path p) -> {
+                        String name = p.getFileName().toString();
+                        return name.equals("default.yml") || name.equals("main.yml") ? 0 : 1;
+                    })
+                    .thenComparing(p -> p.getFileName().toString());
+            for (Path file : stream.filter(p -> p.getFileName().toString().endsWith(".yml"))
+                    .sorted(order).toList()) {
                 out.add(MiniYaml.parse(file));
             }
         }
