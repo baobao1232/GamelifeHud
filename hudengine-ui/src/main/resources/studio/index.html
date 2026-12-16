@@ -204,7 +204,7 @@ async function remoteConnect(){
 async function remoteLoadHud(ids){
  ids=ids||await(await remoteApi('huds')).json();
  if(!Array.isArray(ids)||!ids.length){status('Host chưa có HUD trong thư mục huds/');return}
- const id=prompt('Nhập ID HUD để mở (hoặc * để mở tất cả):\\n'+ids.join(', '),ids[0]);
+ const id=prompt('Nhập ID HUD để mở (hoặc * để mở tất cả):\\n'+ids.join(', '), '*');
  if(!id)return;
  const selected=id==='*'?ids:[id];
  if(selected.some(x=>!ids.includes(x))||selected.length>100)throw Error('Không tìm thấy ID HUD trên host. Hãy dùng đúng ID trong danh sách HUD.');
