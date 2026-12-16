@@ -70,6 +70,8 @@ public final class HudService implements Listener {
     private final Set<UUID> hidden = ConcurrentHashMap.newKeySet();
     private final Set<Integer> reportedMissing = ConcurrentHashMap.newKeySet();
     private final Map<String, ScheduledTask> timedHuds = new ConcurrentHashMap<>();
+    private record TimedOrigin(boolean wasVisible, boolean wasSelected) { }
+    private final Map<String, TimedOrigin> timedOrigins = new ConcurrentHashMap<>();
 
     HudService(Plugin plugin, PluginLogger log, Messages messages, SkinFaces skins, ValueRegistry values,
                CompassPoints compass, RunStyler styler,
@@ -99,6 +101,7 @@ public final class HudService implements Listener {
         tickers.clear();
         timedHuds.values().forEach(ScheduledTask::cancel);
         timedHuds.clear();
+        timedOrigins.clear();
         HandlerList.unregisterAll(this);
         plugin.getServer().getOnlinePlayers().forEach(this::detach);
         bars.clear();
@@ -258,25 +261,30 @@ public final class HudService implements Listener {
             return false;
         }
         UUID playerId = player.getUniqueId();
-        boolean wasVisible = isVisible(player);
-        boolean wasSelected = hudsFor(playerId, loaded).contains(hudKey);
-        if (!wasVisible) {
+        String token = playerId + "|" + hudKey;
+        ScheduledTask previous = timedHuds.remove(token);
+        TimedOrigin origin = timedOrigins.get(token);
+        if (previous != null) {
+            previous.cancel();
+        } else {
+            origin = new TimedOrigin(isVisible(player), hudsFor(playerId, loaded).contains(hudKey));
+            timedOrigins.put(token, origin);
+        }
+        if (!origin.wasVisible()) {
             setVisible(player, true);
         }
         if (!showHud(player, hudKey)) {
-            if (!wasVisible) setVisible(player, false);
+            timedOrigins.remove(token);
+            if (!origin.wasVisible()) setVisible(player, false);
             return false;
         }
-        String token = playerId + "|" + hudKey;
-        ScheduledTask previous = timedHuds.remove(token);
-        if (previous != null) {
-            previous.cancel();
-        }
+        TimedOrigin restore = origin;
         timedHuds.put(token, player.getScheduler().runDelayed(plugin, task -> {
             timedHuds.remove(token);
+            timedOrigins.remove(token);
             // A timed preview must not remove a HUD that was already part of the main HUD set.
-            if (!wasSelected) hideHud(player, hudKey);
-            if (!wasVisible) setVisible(player, false);
+            if (!restore.wasSelected()) hideHud(player, hudKey);
+            if (!restore.wasVisible()) setVisible(player, false);
         }, null, Math.max(1, ticks)));
         return true;
     }
