@@ -173,7 +173,7 @@ final class StudioHttp {
         List<String> result=new ArrayList<>();
         try(var files=Files.walk(base,8)){
             files.filter(f->Files.isRegularFile(f,LinkOption.NOFOLLOW_LINKS)&&!Files.isSymbolicLink(f))
-                .filter(f->f.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".png"))
+                .filter(f->f.getFileName().toString().endsWith(".png"))
                 .forEach(f->{String rel=base.relativize(f).toString().replace(File.separatorChar,'/');if(rel.matches("(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_.-]+\\.png")&&rel.length()<=200)result.add(rel);});
         }
         result.sort(String.CASE_INSENSITIVE_ORDER);
@@ -187,7 +187,7 @@ final class StudioHttp {
         String asset=yaml.getString("file","");
         if(asset.isBlank()||!asset.matches("(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_.-]+\\.png")||asset.contains(".."))throw new IllegalArgumentException("Image file must be a PNG inside assets/");
         Path base=root.resolve("assets").normalize(),target=base.resolve(asset).normalize();
-        if(!target.startsWith(base)||!Files.isRegularFile(target)||Files.isSymbolicLink(target))throw new IllegalArgumentException("Asset not found inside assets/");
+        if(!target.startsWith(base)||!Files.isRegularFile(target))throw new IllegalArgumentException("Asset not found inside assets/");for(Path part=target;part!=null&&part.startsWith(base);part=part.getParent())if(Files.isSymbolicLink(part))throw new IllegalArgumentException("Symlinks not allowed inside assets/");
         if(Files.exists(file)){Path backup=root.resolve("studio/backups/images");Files.createDirectories(backup);atomicWrite(backup.resolve(id+".yml"),Files.readAllBytes(file));}
         atomicWrite(file,body);
     }
