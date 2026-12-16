@@ -70,7 +70,7 @@ public final class HudService implements Listener {
     private final Set<UUID> hidden = ConcurrentHashMap.newKeySet();
     private final Set<Integer> reportedMissing = ConcurrentHashMap.newKeySet();
     private final Map<String, ScheduledTask> timedHuds = new ConcurrentHashMap<>();
-    private record TimedOrigin(boolean wasVisible, boolean wasSelected) { }
+    private record TimedOrigin(boolean wasVisible, boolean hadSelection, Set<String> previousSelection) { }
     private final Map<String, TimedOrigin> timedOrigins = new ConcurrentHashMap<>();
 
     HudService(Plugin plugin, PluginLogger log, Messages messages, SkinFaces skins, ValueRegistry values,
@@ -267,7 +267,9 @@ public final class HudService implements Listener {
         if (previous != null) {
             previous.cancel();
         } else {
-            origin = new TimedOrigin(isVisible(player), hudsFor(playerId, loaded).contains(hudKey));
+            Set<String> currentSelection = selections.get(playerId);
+            origin = new TimedOrigin(isVisible(player), currentSelection != null,
+                    currentSelection == null ? Set.of() : Set.copyOf(currentSelection));
             timedOrigins.put(token, origin);
         }
         if (!origin.wasVisible()) {
@@ -282,8 +284,14 @@ public final class HudService implements Listener {
         timedHuds.put(token, player.getScheduler().runDelayed(plugin, task -> {
             timedHuds.remove(token);
             timedOrigins.remove(token);
-            // A timed preview must not remove a HUD that was already part of the main HUD set.
-            if (!restore.wasSelected()) hideHud(player, hudKey);
+            // Restore the exact pre-test selection; previews must never alter the main HUD set.
+            if (restore.hadSelection()) {
+                selections.put(playerId, ConcurrentHashMap.newKeySet());
+                selections.get(playerId).addAll(restore.previousSelection());
+            } else {
+                selections.remove(playerId);
+            }
+            refresh(player);
             if (!restore.wasVisible()) setVisible(player, false);
         }, null, Math.max(1, ticks)));
         return true;
