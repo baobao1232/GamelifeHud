@@ -50,6 +50,25 @@ final class StudioHttp {
             if(!requests.tryAcquire()){reply(x,429,"text/plain","Studio busy");return;}
             try{
                 String route=path.substring("/studio/api/".length());
+                if(method.equals("GET")&&route.equals("huds")){
+                    json(x,main(()->listYaml("huds")));return;
+                }
+                if(method.equals("GET")&&route.equals("layouts")){
+                    json(x,main(()->listYaml("layouts")));return;
+                }
+                if(route.startsWith("hud/")||route.startsWith("layout/")){
+                    boolean hud=route.startsWith("hud/");
+                    String id=route.substring(hud?4:7);checkId(id);
+                    String folder=hud?"huds":"layouts";
+                    Path file=root.resolve(folder).resolve(id+".yml").normalize();
+                    if(!file.startsWith(root.resolve(folder)))throw new IllegalArgumentException("Invalid path");
+                    if(method.equals("GET")){json(x,main(()->readYaml(file)));return;}
+                    if(method.equals("PUT")){
+                        byte[] body=body(x,MAX_YAML);
+                        main(()->{saveHudYaml(file,id,body,hud);return true;});
+                        json(x,Map.of("saved",id,"type",folder));return;
+                    }
+                }
                 if(method.equals("GET")&&route.equals("menus")){
                     json(x,main(()->{try(var files=Files.list(root.resolve("screens"))){return files.filter(f->Files.isRegularFile(f)&&f.getFileName().toString().matches("[a-z0-9_-]{1,64}\\.yml")).map(f->f.getFileName().toString().replaceFirst("\\.yml$","")).sorted().toList();}}));return;
                 }
@@ -121,6 +140,41 @@ final class StudioHttp {
             if(Files.exists(file)){Path backup=root.resolve("studio/backups");Files.createDirectories(backup);atomicWrite(backup.resolve(id+".yml"),Files.readAllBytes(file));}
             atomicWrite(file,body);
         }finally{Files.deleteIfExists(tmp);}
+    }
+    private List<String> listYaml(String folder)throws IOException{
+        Path dir=root.resolve(folder);
+        if(!Files.isDirectory(dir))return List.of();
+        try(var files=Files.list(dir)){
+            return files.filter(f->Files.isRegularFile(f)&&!Files.isSymbolicLink(f)
+                    &&f.getFileName().toString().matches("[a-z0-9_-]{1,64}\\.yml"))
+                    .map(f->f.getFileName().toString().replaceFirst("\\.yml$","")).sorted().toList();
+        }
+    }
+    private Map<String,Object> readYaml(Path file)throws IOException{
+        if(!Files.isRegularFile(file)||Files.isSymbolicLink(file)||Files.size(file)>MAX_YAML)
+            throw new IllegalArgumentException("HUD config missing or invalid");
+        return Map.of("yaml",Files.readString(file,StandardCharsets.UTF_8));
+    }
+    private void saveHudYaml(Path file,String id,byte[] body,boolean hud)throws Exception{
+        Path dir=file.getParent();
+        if(Files.isSymbolicLink(dir)||Files.isSymbolicLink(file))throw new IllegalArgumentException("Symlinks not allowed");
+        YamlConfiguration yaml=new YamlConfiguration();
+        yaml.loadFromString(new String(body,StandardCharsets.UTF_8));
+        if(yaml.getKeys(false).isEmpty()||yaml.getKeys(false).size()>100)
+            throw new IllegalArgumentException("Empty or oversized YAML document");
+        if(hud&&!yaml.contains(id))throw new IllegalArgumentException("HUD document must contain root key: "+id);
+        if(!hud&&!yaml.contains(id))throw new IllegalArgumentException("Layout document must contain root key: "+id);
+        Path temp=Files.createTempFile(dir,".studio-validate-",".yml");
+        try{
+            Files.write(temp,body);
+            // Parse again from disk to reject malformed YAML before touching the live file.
+            YamlConfiguration check=new YamlConfiguration();check.load(temp.toFile());
+            if(Files.exists(file)){
+                Path backup=root.resolve("studio/backups").resolve((hud?"hud-":"layout-")+id+".yml");
+                atomicWrite(backup,Files.readAllBytes(file));
+            }
+            atomicWrite(file,body);
+        }finally{Files.deleteIfExists(temp);}
     }
     private Map<String,Object> readMenu(Path file)throws Exception{
         if(!Files.isRegularFile(file)||Files.isSymbolicLink(file)||Files.size(file)>MAX_YAML)throw new IllegalArgumentException("Menu missing or invalid");
