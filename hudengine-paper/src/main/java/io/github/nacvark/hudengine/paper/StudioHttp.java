@@ -96,8 +96,18 @@ final class StudioHttp {
                     if(args.length==3){try{seconds=Integer.parseInt(args[2]);}catch(NumberFormatException ex){throw new IllegalArgumentException("Invalid test duration");}}
                     if(seconds<1||seconds>300)throw new IllegalArgumentException("Test duration must be 1..300 seconds");
                     final int duration=seconds;
-                    main(()->{var p=Bukkit.getPlayerExact(args[0]);if(p==null)throw new IllegalArgumentException("Player offline");var service=plugin.service();if(service==null)throw new IllegalStateException("HUD engine is not running");if(!service.showHudFor(p,args[1],20*duration))throw new IllegalArgumentException("HUD not found or not published: "+args[1]);return true;});
-                    json(x,Map.of("shown",args[1],"durationSeconds",duration));return;
+                    var target=main(()->{var p=Bukkit.getPlayerExact(args[0]);if(p==null)throw new IllegalArgumentException("Player offline");var service=plugin.service();if(service==null)throw new IllegalStateException("HUD engine is not running");if(!service.availableHuds().contains(args[1]))throw new IllegalArgumentException("HUD not found or not published: "+args[1]);return p;});
+                    Runnable startPreview=()->{
+                        var service=plugin.service();
+                        if(service==null||!service.showHudFor(target,args[1],20*duration)){
+                            plugin.getLogger().warning("Could not start Studio HUD preview for "+target.getName()+": HUD unavailable: "+args[1]);
+                            return;
+                        }
+                        plugin.getLogger().info("Studio HUD preview started for "+target.getName()+": "+args[1]+" ("+duration+"s)");
+                    };
+                    PackDelivery delivery=plugin.delivery();
+                    if(delivery!=null)delivery.whenLoaded(target,startPreview);else main(()->{startPreview.run();return true;});
+                    json(x,Map.of("queued",true,"hud",args[1],"durationSeconds",duration,"waitingForPack",delivery!=null));return;
                 }
                 if(method.equals("POST")&&route.equals("test")){
                     String[] args=new String(body(x,256),StandardCharsets.UTF_8).split("\\n",-1);
