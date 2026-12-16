@@ -222,7 +222,7 @@ async function remoteChooseId(kind,ids){
 }
 async function remoteLoadHud(ids){
  ids=ids||await(await remoteApi('huds')).json();
- const imageIds=await(await remoteApi('images')).json();hudImageDefs={};for(const imageId of imageIds){try{const raw=(await(await remoteApi('image/'+encodeURIComponent(imageId))).json()).yaml||'';const file=raw.match(/^\\s*file:\\s*[\"']?([^\\r\\n\"']+)/m)?.[1]?.trim();const scale=raw.match(/^\\s+scale:\\s*([0-9.]+)/m)?.[1];if(file)hudImageDefs[imageId]={file,scale:Number(scale)||1}}catch(e){}}
+ const imageIds=await(await remoteApi('images')).json();hudImageDefs={};for(const imageId of imageIds){try{const raw=(await(await remoteApi('image/'+encodeURIComponent(imageId))).json()).yaml||'';const file=raw.match(/^\s*file:\s*["']?([^\r\n"']+)/m)?.[1]?.trim();const scale=raw.match(/^\s+scale:\s*([0-9.]+)/m)?.[1];if(file)hudImageDefs[imageId]={file,scale:Number(scale)||1}}catch(e){}}
  if(!Array.isArray(ids)||!ids.length){status('Host chưa có HUD trong thư mục huds/');return}
  const id=await remoteChooseId('HUD',ids);
  if(!id)return;
