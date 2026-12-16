@@ -204,10 +204,24 @@ async function remoteConnect(){
 async function remoteLoadHud(ids){
  ids=ids||await(await remoteApi('huds')).json();
  if(!Array.isArray(ids)||!ids.length){status('Host chưa có HUD trong thư mục huds/');return}
- const id=prompt('Nhập ID HUD để mở (hoặc * để mở tất cả):\\n'+ids.join(', '), '*');
+ const id=await new Promise(resolve=>{
+  const overlay=document.createElement('div');
+  overlay.style.cssText='position:fixed;inset:0;z-index:99999;background:#000b;display:grid;place-items:center;padding:20px';
+  const panel=document.createElement('div');
+  panel.style.cssText='width:min(420px,100%);background:#182333;border:1px solid #52647a;border-radius:12px;padding:20px;color:#e8eef7;box-shadow:0 18px 60px #0009;font:14px system-ui';
+  const title=document.createElement('h3');title.textContent='Chọn HUD từ host';title.style.cssText='margin:0 0 8px;font-size:18px';
+  const hint=document.createElement('p');hint.textContent='Chọn HUD muốn tải vào Studio. Không cần nhập ID.';hint.style.cssText='color:#aebdd0;margin:0 0 14px';
+  const select=document.createElement('select');select.style.cssText='width:100%;padding:11px;background:#26364a;color:#fff;border:1px solid #52647a;border-radius:7px;font:inherit';
+  const all=document.createElement('option');all.value='*';all.textContent='Tất cả HUD ('+ids.length+')';select.appendChild(all);
+  ids.forEach(name=>{const option=document.createElement('option');option.value=name;option.textContent=name;select.appendChild(option)});
+  const actions=document.createElement('div');actions.style.cssText='display:flex;justify-content:flex-end;gap:8px;margin-top:18px';
+  const cancel=document.createElement('button');cancel.textContent='Hủy';cancel.style.cssText='padding:9px 16px;background:#29384b;color:#fff;border:1px solid #52647a;border-radius:7px;cursor:pointer';
+  const load=document.createElement('button');load.textContent='Tải HUD';load.style.cssText='padding:9px 16px;background:#3478d4;color:#fff;border:0;border-radius:7px;cursor:pointer;font-weight:600';
+  cancel.onclick=()=>{overlay.remove();resolve(null)};load.onclick=()=>{const value=select.value;overlay.remove();resolve(value)};
+  actions.append(cancel,load);panel.append(title,hint,select,actions);overlay.append(panel);overlay.addEventListener('click',e=>{if(e.target===overlay){overlay.remove();resolve(null)}});document.body.append(overlay);
+ });
  if(!id)return;
  const selected=id==='*'?ids:[id];
- if(selected.some(x=>!ids.includes(x))||selected.length>100)throw Error('Không tìm thấy ID HUD trên host. Hãy dùng đúng ID trong danh sách HUD.');
  const nextHud={};
  for(const name of selected){
   const response=await(await remoteApi('hud/'+encodeURIComponent(name))).json();
