@@ -254,17 +254,29 @@ public final class HudService implements Listener {
      * @return false if no such HUD was compiled
      */
     public boolean showHudFor(Player player, String hudKey, int ticks) {
-        if (!showHud(player, hudKey)) {
+        if (!loaded.pack().huds().containsKey(hudKey)) {
             return false;
         }
-        String token = player.getUniqueId() + "|" + hudKey;
+        UUID playerId = player.getUniqueId();
+        boolean wasVisible = isVisible(player);
+        boolean wasSelected = hudsFor(playerId, loaded).contains(hudKey);
+        if (!wasVisible) {
+            setVisible(player, true);
+        }
+        if (!showHud(player, hudKey)) {
+            if (!wasVisible) setVisible(player, false);
+            return false;
+        }
+        String token = playerId + "|" + hudKey;
         ScheduledTask previous = timedHuds.remove(token);
         if (previous != null) {
             previous.cancel();
         }
         timedHuds.put(token, player.getScheduler().runDelayed(plugin, task -> {
             timedHuds.remove(token);
-            hideHud(player, hudKey);
+            // A timed preview must not remove a HUD that was already part of the main HUD set.
+            if (!wasSelected) hideHud(player, hudKey);
+            if (!wasVisible) setVisible(player, false);
         }, null, Math.max(1, ticks)));
         return true;
     }
