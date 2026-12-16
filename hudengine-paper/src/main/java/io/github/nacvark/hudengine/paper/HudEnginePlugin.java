@@ -443,8 +443,10 @@ public final class HudEnginePlugin extends JavaPlugin {
 
     private List<String> defaultHuds(Compiled.Pack pack) {
         List<String> configured = getConfig().getStringList("huds.default");
+        // An empty list means no HUD is shown automatically. Only explicitly configured
+        // HUDs are treated as the player's main HUD set.
         if (configured.isEmpty()) {
-            return new ArrayList<>(pack.huds().keySet());
+            return List.of();
         }
         List<String> known = new ArrayList<>();
         for (String key : configured) {
