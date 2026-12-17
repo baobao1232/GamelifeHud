@@ -105,15 +105,16 @@ public final class Compiled {
                 && !value.equalsIgnoreCase("false");
     }
 
-    /** Splits {@code "HP: [hp]/[hp_max]"} into literal and placeholder segments. */
+    /** Splits {@code "HP: [hp]/[hp_max]"} or {@code "Money: {money}"} into literal and placeholder segments. */
     public static List<Seg> parsePattern(String pattern) {
         List<Seg> out = new ArrayList<>();
         StringBuilder literal = new StringBuilder();
         int i = 0;
         while (i < pattern.length()) {
             char c = pattern.charAt(i);
-            if (c == '[') {
-                int close = pattern.indexOf(']', i + 1);
+            if (c == '[' || c == '{') {
+                char closing = c == '[' ? ']' : '}';
+                int close = pattern.indexOf(closing, i + 1);
                 if (close > i) {
                     if (!literal.isEmpty()) {
                         out.add(new Seg(false, literal.toString()));
