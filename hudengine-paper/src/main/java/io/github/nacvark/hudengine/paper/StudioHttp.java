@@ -50,6 +50,25 @@ final class StudioHttp {
             if(!requests.tryAcquire()){reply(x,429,"text/plain","Studio busy");return;}
             try{
                 String route=path.substring("/studio/api/".length());
+                if(method.equals("GET")&&route.equals("players")){
+                    json(x,main(()->Bukkit.getOnlinePlayers().stream().map(org.bukkit.entity.Player::getName).sorted(String.CASE_INSENSITIVE_ORDER).toList()));return;
+                }
+                if(method.equals("POST")&&route.equals("preview-values")){
+                    String[] args=new String(body(x,8192),StandardCharsets.UTF_8).split("\\n",-1);
+                    if(args.length<1||!args[0].matches("[A-Za-z0-9_]{1,16}"))throw new IllegalArgumentException("Invalid player name");
+                    List<String> keys=Arrays.stream(args).skip(1).filter(k->!k.isBlank()).distinct().limit(100).toList();
+                    if(keys.stream().anyMatch(k->!k.matches("[A-Za-z0-9_:.%-]{1,100}")))throw new IllegalArgumentException("Invalid placeholder key");
+                    json(x,main(()->{
+                        org.bukkit.entity.Player player=Bukkit.getPlayerExact(args[0]);
+                        if(player==null)throw new IllegalArgumentException("Player offline: "+args[0]);
+                        var resolver=plugin.values().forPlayer(player);
+                        Map<String,String> resolved=new LinkedHashMap<>();
+                        for(String key:keys)resolved.put(key,Objects.toString(resolver.text(key),""));
+                        resolved.put("name",player.getName());
+                        resolved.put("player",player.getName());
+                        return resolved;
+                    }));return;
+                }
                 if(method.equals("GET")&&route.equals("images")){json(x,main(this::listImageIds));return;}
                 if(method.equals("GET")&&route.equals("heads")){json(x,main(()->listYaml("heads")));return;}
                 if(route.startsWith("head/")){
