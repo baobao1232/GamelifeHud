@@ -4,6 +4,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
 import java.lang.reflect.Method;
+import java.util.List;
 
 /**
  * Optional bridge to PlaceholderAPI.
@@ -46,6 +47,49 @@ final class PlaceholderApiBridge {
 
     boolean available() {
         return setPlaceholders != null;
+    }
+
+    /**
+     * Lists concrete placeholder names exposed by expansions currently loaded on this server.
+     * PlaceholderAPI intentionally allows dynamic parameters, so expansions that do not publish
+     * a placeholder list are represented by their identifier as an insertion hint.
+     */
+    List<String> registeredPlaceholders() {
+        if (!available()) return List.of();
+        java.util.TreeSet<String> names = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        try {
+            ClassLoader loader = setPlaceholders.getDeclaringClass().getClassLoader();
+            Class<?> api = Class.forName(API_CLASS, true, loader);
+            Object manager = api.getMethod("getLocalExpansionManager").invoke(null);
+            Object expansions = manager.getClass().getMethod("getExpansions").invoke(manager);
+            if (expansions instanceof Iterable<?> iterable) {
+                for (Object expansion : iterable) {
+                    try {
+                        Object identifier = expansion.getClass().getMethod("getIdentifier").invoke(expansion);
+                        if (identifier == null) continue;
+                        String prefix = identifier.toString();
+                        try {
+                            Object list = expansion.getClass().getMethod("getPlaceholderList").invoke(expansion);
+                            if (list instanceof Iterable<?> values) {
+                                for (Object value : values) {
+                                    if (value == null) continue;
+                                    String suffix = value.toString().replaceAll("^%|%$", "");
+                                    if (suffix.matches("[A-Za-z0-9_:. -]{1,90}")) names.add(prefix + "_" + suffix.replace(' ', '_'));
+                                }
+                            }
+                        } catch (ReflectiveOperationException ignored) {
+                            // Dynamic expansions may not expose a static list.
+                        }
+                        names.add(prefix + "_…");
+                    } catch (ReflectiveOperationException ignored) {
+                        // Ignore an expansion whose metadata is inaccessible.
+                    }
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+            log.warn("Could not enumerate PlaceholderAPI expansions for Studio.");
+        }
+        return List.copyOf(names);
     }
 
     /** Resolves {@code name} as {@code %name%}. Never throws: a bad placeholder must not kill a tick. */
