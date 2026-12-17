@@ -50,6 +50,9 @@ final class StudioHttp {
             if(!requests.tryAcquire()){reply(x,429,"text/plain","Studio busy");return;}
             try{
                 String route=path.substring("/studio/api/".length());
+                if(method.equals("GET")&&route.equals("placeholders")){
+                    json(x,main(()->plugin.placeholderApi().registeredPlaceholders()));return;
+                }
                 if(method.equals("GET")&&route.equals("players")){
                     json(x,main(()->Bukkit.getOnlinePlayers().stream().map(org.bukkit.entity.Player::getName).sorted(String.CASE_INSENSITIVE_ORDER).toList()));return;
                 }
