@@ -666,14 +666,29 @@ async function hudAssignAsset(file){
  const def=hudImageDefs[node.name]||{scale:1};def.file=file;hudImageDefs[node.name]=def;
  $('hudAssetLibraryStatus').textContent='Đã gán '+file+' cho '+node.name+'.';hudRender();
 }
-async function hudRefreshAssetLibrary(){
- if(!remote||!studioToken)return;const files=await(await remoteApi('hud-assets')).json();const root=$('hudAssetLibrary');root.replaceChildren();
- const q=$('hudAssetLibrarySearch').value.trim().toLowerCase();const filtered=files.filter(f=>f.toLowerCase().includes(q));
+let hudAssetLibraryFiles=null,hudAssetLibraryLoading=null,hudAssetLibraryRenderToken=0;
+function hudRenderAssetLibrary(){
+ const root=$('hudAssetLibrary');if(!root)return;
+ const token=++hudAssetLibraryRenderToken,files=hudAssetLibraryFiles||[];
+ const q=$('hudAssetLibrarySearch').value.trim().toLowerCase(),filtered=files.filter(f=>f.toLowerCase().includes(q));
+ root.replaceChildren();
  for(const file of filtered){const card=document.createElement('button');card.type='button';card.title=file;card.style.cssText='display:flex;flex-direction:column;gap:5px;align-items:stretch;padding:6px;min-width:0;text-align:left';
-  const img=document.createElement('img');img.style.cssText='width:100%;height:72px;object-fit:contain;image-rendering:pixelated;background:#101923';img.alt=file;hudSetAssetImage(img,file).catch(()=>{img.alt='Không tải được';});
+  const img=document.createElement('img');img.style.cssText='width:100%;height:72px;object-fit:contain;image-rendering:pixelated;background:#101923';img.alt=file;
   const name=document.createElement('small');name.textContent=file;name.style.cssText='overflow-wrap:anywhere;font-size:10px';card.append(img,name);card.onclick=()=>safe(()=>hudAssignAsset(file));root.append(card);
+  hudSetAssetImage(img,file).catch(()=>{if(token===hudAssetLibraryRenderToken)img.alt='Không tải được';});
  }
  $('hudAssetLibraryStatus').textContent=filtered.length+' / '+files.length+' PNG trong assets/. Chọn ảnh để gán vào Image.';
+}
+async function hudRefreshAssetLibrary(force=false){
+ if(!remote||!studioToken)return;
+ if(hudAssetLibraryLoading)return hudAssetLibraryLoading;
+ if(hudAssetLibraryFiles&&!force){hudRenderAssetLibrary();return}
+ hudAssetLibraryLoading=(async()=>{
+  const files=await(await remoteApi('hud-assets')).json();
+  hudAssetLibraryFiles=Array.isArray(files)?files:[];
+  hudRenderAssetLibrary();
+ })();
+ try{await hudAssetLibraryLoading}finally{hudAssetLibraryLoading=null}
 }
 async function hudUploadAssets(fileList){
  const files=[...fileList];if(!files.length)return;if(!remote||!studioToken)throw Error('Kết nối host trước khi upload.');
@@ -686,7 +701,7 @@ async function hudUploadAssets(fileList){
   try{await upload(target)}catch(e){if(!String(e.message).includes('already exists'))throw e;const dot=base.toLowerCase().endsWith('.png')?base.slice(0,-4):base;target=(folder?folder+'/':'')+dot+'_'+Date.now()+'_'+done+'.png';await upload(target)}
   done++;$('hudAssetLibraryStatus').textContent='Đã tải '+done+'/'+files.length+' ảnh…';
  }
- $('hudAssetUploadInput').value='';await hudRefreshAssetLibrary();status('Đã lưu '+done+' PNG vào plugins/GamelifeHUD/assets/.');
+ $('hudAssetUploadInput').value='';hudAssetLibraryFiles=null;await hudRefreshAssetLibrary(true);status('Đã lưu '+done+' PNG vào plugins/GamelifeHUD/assets/.');
 }
 async function hudChooseAsset(){
  const node=hudNodes[hudSelected];if(!node||!node.name||hudNodeTypes[hudSelected]!=='images')throw Error('Chọn một thành phần Image trước.');
@@ -719,7 +734,8 @@ async function hudChooseAsset(){
  const def=hudImageDefs[node.name]||{scale:1};def.file=chosen;hudImageDefs[node.name]=def;
  $('hudAssetPath').textContent=chosen;hudRender();status('Đã gán texture '+chosen+' cho '+node.name+'.');
 }
-function hudInspectorRender(){let n=hudNodes[hudSelected],anchor=(hudDefs[activeHud]?.layouts||[]).find(x=>x.name===activeLayout)||{x:50,y:50};$('hudAnchorX').value=anchor.x??50;$('hudAnchorY').value=anchor.y??50;$('hudX').value=n?.x??0;$('hudY').value=n?.y??0;$('hudScale').value=n?.scale??1;$('hudLayer').value=n?.layer??0;$('hudPattern').value=n?.pattern??n?.name??'';$('hudColor').value=n?.color??'white';$('hudGroup').value=n?.group??'';$('hudAsset').value=n?.name??'';const isImage=!!n&&hudNodeTypes[hudSelected]==='images';$('hudImageAppearance').hidden=!isImage;if(isImage){const tab=document.querySelector('#rightTabs button[data-tab="appearance"]');if(tab&&!tab.classList.contains('active'))tab.click();hudRefreshAssetLibrary().catch(e=>{$('hudAssetLibraryStatus').textContent=e.message})}for(const id of ['hudX','hudY','hudScale','hudLayer','hudPattern','hudColor','hudAsset','hudGroup'])$(id).disabled=!n}
+let hudLastInspectorImage=null;
+function hudInspectorRender(){let n=hudNodes[hudSelected],anchor=(hudDefs[activeHud]?.layouts||[]).find(x=>x.name===activeLayout)||{x:50,y:50};$('hudAnchorX').value=anchor.x??50;$('hudAnchorY').value=anchor.y??50;$('hudX').value=n?.x??0;$('hudY').value=n?.y??0;$('hudScale').value=n?.scale??1;$('hudLayer').value=n?.layer??0;$('hudPattern').value=n?.pattern??n?.name??'';$('hudColor').value=n?.color??'white';$('hudGroup').value=n?.group??'';$('hudAsset').value=n?.name??'';const isImage=!!n&&hudNodeTypes[hudSelected]==='images';$('hudImageAppearance').hidden=!isImage;if(isImage){const tab=document.querySelector('#rightTabs button[data-tab="appearance"]');if(tab&&!tab.classList.contains('active'))tab.click();const key=activeHud+'/'+activeLayout+'/'+n.name;if(hudLastInspectorImage!==key){hudLastInspectorImage=key;hudRefreshAssetLibrary().catch(e=>{$('hudAssetLibraryStatus').textContent=e.message})}}else hudLastInspectorImage=null;for(const id of ['hudX','hudY','hudScale','hudLayer','hudPattern','hudColor','hudAsset','hudGroup'])$(id).disabled=!n}
 function hudRefreshSelects(){opt($('hudSelect'),Object.keys(hudDefs),activeHud);let h=hudDefs[activeHud];opt($('layoutSelect'),h?.layouts.map(x=>x.name)||Object.keys(layoutDefs),activeLayout)}
 async function hudLoad(){const hs=await(await remoteApi('huds')).json(),ls=await(await remoteApi('layouts')).json(),is=await(await remoteApi('images')).json();hudDefs={};layoutDefs={};hudImageDefs={};for(const id of is){try{const raw=(await(await remoteApi('image/'+encodeURIComponent(id))).json()).yaml||'';const file=raw.match(/^\\s*file:\\s*[\"']?([^\\r\\n\"']+)/m)?.[1]?.trim();const scale=raw.match(/^\\s+scale:\\s*([0-9.]+)/m)?.[1];if(file)hudImageDefs[id]={file,scale:Number(scale)||1}}catch(e){}}for(const id of hs){let raw=(await(await remoteApi('hud/'+encodeURIComponent(id))).json()).yaml;Object.assign(hudDefs,hudParse(raw))}for(const id of ls){let raw=(await(await remoteApi('layout/'+encodeURIComponent(id))).json()).yaml;Object.assign(layoutDefs,layoutParse(raw))}if(!Object.keys(hudDefs).length)hudDefs={default:hudDefault()};if(!Object.keys(layoutDefs).length)layoutDefs={status:layoutDefault('status')};const firstLayout=Object.keys(layoutDefs)[0];activeHud=hudDefs[firstLayout]?firstLayout:(Object.keys(hudDefs).find(id=>(hudDefs[id].layouts||[]).some(l=>l.name===firstLayout))||Object.keys(hudDefs)[0]);activeLayout=(hudDefs[activeHud].layouts||[]).find(l=>l.name===activeHud)?.name||hudDefs[activeHud].layouts[0]?.name||firstLayout;if(!layoutDefs[activeLayout])layoutDefs[activeLayout]=layoutDefault(activeLayout);hudRefreshSelects();hudRender();status('Đang chỉnh HUD “'+activeHud+'” · layout “'+activeLayout+'”. Các file khác không bị ghi đè.')}
 function hudSwitch(on){hudMode=on;try{localStorage.setItem('gamelifehud-studio-editor-mode',on?'hud':'dialog')}catch(e){}document.body.classList.toggle('hud-mode',on);$('hudScreen').hidden=!on;$('wrap').hidden=on;$('hudEditorButton').classList.toggle('active',on);$('modeLabel').textContent=on?'Visual HUD Editor · HUD & Layout':'Thiết kế giao diện Minecraft';if(remote)$('remoteLoad').textContent=on?'Đọc HUD host':'Đọc menu host';if(on){if(Number($('zoom').value)>1){$('zoom').value='1'}if(remote&&studioToken)hudLoad().catch(e=>status('Không tải được HUD: '+e.message));else{hudDefs={default:hudDefault()};layoutDefs={status:layoutDefault('status')};activeHud='default';activeLayout='status';hudRefreshSelects();hudRender();status('HUD Editor · kết nối host để tải và lưu cấu hình')}}else render()}
@@ -731,7 +747,7 @@ try{if(localStorage.getItem('gamelifehud-studio-editor-mode')==='hud')hudSwitch(
 document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>hudApplyPreset(b.dataset.preset));
 const hudHint=document.createElement('p');hudHint.className='hud-hint';hudHint.textContent='Kéo trên vùng trống: chọn nhiều · Ctrl + click: thêm/bỏ chọn · Shift + kéo: di chuyển cả nhóm · Delete: xóa nhóm';$('hudExplorer').append(hudHint);
 $('hudReload').onclick=()=>safe(hudLoad);
-$('hudAssetRefresh').onclick=()=>safe(hudRefreshAssetLibrary);$('hudAssetLibrarySearch').oninput=()=>safe(hudRefreshAssetLibrary);$('hudAssetUploadButton').onclick=()=>$('hudAssetUploadInput').click();$('hudAssetUploadInput').onchange=()=>safe(()=>hudUploadAssets($('hudAssetUploadInput').files));
+$('hudAssetRefresh').onclick=()=>safe(()=>hudRefreshAssetLibrary(true));$('hudAssetLibrarySearch').oninput=()=>hudRenderAssetLibrary();$('hudAssetUploadButton').onclick=()=>$('hudAssetUploadInput').click();$('hudAssetUploadInput').onchange=()=>safe(()=>hudUploadAssets($('hudAssetUploadInput').files));
 $('hudSelect').onchange=()=>{activeHud=$('hudSelect').value;activeLayout=hudDefs[activeHud].layouts[0]?.name||activeHud;if(!layoutDefs[activeLayout])layoutDefs[activeLayout]=layoutDefault(activeLayout);hudRefreshSelects();hudRender();status('Đang chỉnh HUD “'+activeHud+'” · layout “'+activeLayout+'”.')};
 $('layoutSelect').onchange=()=>{activeLayout=$('layoutSelect').value;const matching=hudDefs[activeLayout];if(matching)activeHud=activeLayout;let h=hudDefs[activeHud];if(!h.layouts.some(x=>x.name===activeLayout))h.layouts.push({name:activeLayout,x:50,y:50});hudRefreshSelects();hudRender();status('Đang chỉnh HUD “'+activeHud+'” · layout “'+activeLayout+'”.')};
 $('hudNew').onclick=()=>{let id=prompt('ID HUD mới (a-z, 0-9, _ -):','my-hud');if(!id||!validId(id))return;hudDefs[id]={layouts:[]};activeHud=id;hudRefreshSelects();hudRender()};
