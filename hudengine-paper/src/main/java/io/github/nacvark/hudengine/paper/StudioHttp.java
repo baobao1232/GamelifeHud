@@ -51,6 +51,13 @@ final class StudioHttp {
             try{
                 String route=path.substring("/studio/api/".length());
                 if(method.equals("GET")&&route.equals("images")){json(x,main(this::listImageIds));return;}
+                if(method.equals("GET")&&route.equals("heads")){json(x,main(()->listYaml("heads")));return;}
+                if(route.startsWith("head/")){
+                    String id=route.substring(5);checkId(id);
+                    Path file=root.resolve("heads").resolve(id+".yml").normalize();
+                    if(!file.startsWith(root.resolve("heads")))throw new IllegalArgumentException("Invalid head path");
+                    if(method.equals("GET")){json(x,main(()->readYaml(file)));return;}
+                }
                 if(method.equals("GET")&&route.equals("hud-assets")){json(x,listHudAssets());return;}
                 if(method.equals("POST")&&route.startsWith("hud-assets/")){
                     String name=route.substring("hud-assets/".length());
