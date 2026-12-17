@@ -1,5 +1,6 @@
 package io.github.nacvark.hudengine.paper;
 
+import org.bukkit.Bukkit;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
 import org.bukkit.attribute.Attribute;
@@ -39,7 +40,7 @@ final class BuiltInValues {
     /** Every key this resolves, for documentation and for the wiki. */
     static List<String> keys() {
         return List.of(
-                "name", "uuid", "world", "gamemode", "ping",
+                "name", "uuid", "world", "gamemode", "ping", "money", "balance", "economy_balance",
                 "x", "y", "z", "x_exact", "y_exact", "z_exact",
                 "yaw", "pitch", "direction", "direction_short",
                 "health", "health_rounded", "max_health", "health_percent", "absorption",
@@ -67,6 +68,7 @@ final class BuiltInValues {
             case "world" -> player.getWorld().getName();
             case "gamemode" -> player.getGameMode().name().toLowerCase(Locale.ROOT);
             case "ping" -> String.valueOf(player.getPing());
+            case "money", "balance", "economy_balance" -> vaultBalance(player);
 
             case "x" -> String.valueOf(player.getLocation().getBlockX());
             case "y" -> String.valueOf(player.getLocation().getBlockY());
@@ -149,6 +151,34 @@ final class BuiltInValues {
         }
         AttributeInstance instance = player.getAttribute(attribute);
         return instance == null ? 0 : instance.getValue();
+    }
+
+    /** Reads the active Vault economy without linking Vault at compile time. */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static String vaultBalance(Player player) {
+        if (Bukkit.getPluginManager().getPlugin("Vault") == null) {
+            return null;
+        }
+        try {
+            Class<?> type = Class.forName("net.milkbowl.vault.economy.Economy",
+                    true, Bukkit.getPluginManager().getPlugin("Vault").getClass().getClassLoader());
+            var registration = Bukkit.getServicesManager().getRegistration((Class) type);
+            if (registration == null || registration.getProvider() == null) {
+                return null;
+            }
+            Object economy = registration.getProvider();
+            Object amount;
+            try {
+                amount = type.getMethod("getBalance", org.bukkit.OfflinePlayer.class).invoke(economy, player);
+            } catch (NoSuchMethodException ignored) {
+                amount = type.getMethod("getBalance", String.class).invoke(economy, player.getName());
+            }
+            return amount instanceof Number number
+                    ? java.math.BigDecimal.valueOf(number.doubleValue()).stripTrailingZeros().toPlainString()
+                    : null;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+            return null;
+        }
     }
 
     /** Sixteen-point compass. Yaw 0 faces south in Minecraft, hence the offset. */
