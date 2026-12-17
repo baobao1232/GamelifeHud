@@ -61,6 +61,7 @@ final class StudioHttp {
                     json(x,main(()->{
                         org.bukkit.entity.Player player=Bukkit.getPlayerExact(args[0]);
                         if(player==null)throw new IllegalArgumentException("Player offline: "+args[0]);
+                        if(plugin.values()==null)throw new IllegalStateException("HUD engine is not running");
                         var resolver=plugin.values().forPlayer(player);
                         Map<String,String> resolved=new LinkedHashMap<>();
                         for(String key:keys)resolved.put(key,Objects.toString(resolver.text(key),""));
