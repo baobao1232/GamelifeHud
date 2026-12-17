@@ -66,7 +66,12 @@ public final class ValueRegistry implements HudValues {
                 return placeholders.resolve(player, key.substring(PAPI_PREFIX.length()));
             }
             String builtIn = BuiltInValues.resolve(player, key);
-            return builtIn != null ? builtIn : "";
+            if (builtIn != null) {
+                return builtIn;
+            }
+            // Curly-brace keys such as {money} are convenient in Studio. If no plugin
+            // registered the key, let PlaceholderAPI try the same bare key as %money%.
+            return placeholders.resolve(player, key);
         };
     }
 
