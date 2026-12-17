@@ -140,7 +140,7 @@ public final class HudEnginePlugin extends JavaPlugin {
         getServer().getServicesManager()
                 .register(HudEngine.class, new HudEngineImpl(this), this, ServicePriority.Normal);
 
-        Metrics.start(this, () -> pack, placeholders.available());
+        Metrics.start(this, () -> pack, placeholderApi.available());
 
         log.info(messages.plain("console.running", "huds", Messages.list(service.availableHuds())));
     }
