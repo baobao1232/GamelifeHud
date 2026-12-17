@@ -42,6 +42,7 @@ public final class HudEnginePlugin extends JavaPlugin {
     private PluginLogger log;
     private Messages messages;
     private ValueRegistry values;
+    private PlaceholderApiBridge placeholderApi;
     private CompassPoints compass;
     private SkinFaces skins;
     private HudService service;
@@ -110,8 +111,8 @@ public final class HudEnginePlugin extends JavaPlugin {
         compass = new CompassPoints(log, messages);
         applyCompassSettings();
 
-        PlaceholderApiBridge placeholders = PlaceholderApiBridge.detect(log, messages);
-        values = new ValueRegistry(placeholders);
+        placeholderApi = PlaceholderApiBridge.detect(log, messages);
+        values = new ValueRegistry(placeholderApi);
         skins = new SkinFaces(this, log, messages,
                 getConfig().getBoolean("skins.enabled", true),
                 Duration.ofSeconds(getConfig().getLong("skins.timeout-seconds", 5)));
@@ -206,6 +207,11 @@ public final class HudEnginePlugin extends JavaPlugin {
     /** Where other plugins publish values for HUD patterns. */
     public ValueRegistry values() {
         return values;
+    }
+
+    /** PlaceholderAPI bridge for the Studio's live expansion browser. */
+    PlaceholderApiBridge placeholderApi() {
+        return placeholderApi;
     }
 
     /** Fixed and moving compass points. */
