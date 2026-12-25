@@ -24,12 +24,19 @@ commands:
     aliases: [de, dialogs]
     usage: /glui <list|open|create|edit|publish|studio|models>
     permission: gamelifeui.admin
+  glmodel:
+    description: Nạp và kiểm tra Blockbench models
+    usage: /glmodel [list|info <id>|reload]
+    permission: gamelifehud.model
   hudengine:
     description: Quản lý HUD của người chơi
     usage: /hudengine toggle [player] | show <hud> [player] | hide <hud> [player] | reset [player] | list [player] | reload
     aliases: [hud]
 
 permissions:
+  gamelifehud.model:
+    description: Quản lý Blockbench models và animation
+    default: op
   gamelifeshop.use:
     description: Sử dụng cửa hàng GameLifeHUD.
     default: true

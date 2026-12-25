@@ -57,6 +57,7 @@ public final class HudEnginePlugin extends JavaPlugin {
     private vn.gamelife.ui.GamelifeUI canvasUI;
     private ShopService shopService;
     private ItemModelManager itemModels;
+    private BbModelManager bbModels;
     private MobBarService mobBarService;
     private HealthBarService kongHealthBars;
     private HudPackCompiler.MobBars lastMobBars;
@@ -94,6 +95,13 @@ public final class HudEnginePlugin extends JavaPlugin {
         try { canvasUI.start(); } catch(java.io.IOException ex) { getLogger().log(java.util.logging.Level.SEVERE,"Canvas UI startup failed",ex); return; }
         itemModels = new ItemModelManager(this);
         itemModels.start();
+        bbModels = new BbModelManager(this);
+        bbModels.reload();
+        var glmodelCommand = getCommand("glmodel");
+        if (glmodelCommand != null) {
+            glmodelCommand.setExecutor(bbModels);
+            glmodelCommand.setTabCompleter(bbModels);
+        }
         var gluiCommand = getCommand("glui");
         if (gluiCommand != null) gluiCommand.setExecutor((sender, command, label, args) -> {
             if (itemModels.handle(sender, args)) return true;
