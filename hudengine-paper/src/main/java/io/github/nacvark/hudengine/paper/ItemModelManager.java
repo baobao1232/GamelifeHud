@@ -118,6 +118,18 @@ final class ItemModelManager implements Listener {
             icon.setItemMeta(meta);
             inventory.setItem(slot++, icon);
         }
+        List<String> categories = new ArrayList<>();
+        categories.add("all");
+        entries.values().stream().map(ModelEntry::category).distinct().sorted()
+                .filter(value -> !value.equals("all")).limit(8).forEach(categories::add);
+        for (int i = 0; i < categories.size(); i++) {
+            ItemStack button = new ItemStack(i == 0 ? Material.COMPASS : Material.CHEST);
+            ItemMeta buttonMeta = button.getItemMeta();
+            buttonMeta.displayName(Component.text("§eCategory: " + categories.get(i)));
+            buttonMeta.lore(List.of(Component.text("§7Click để lọc danh mục này")));
+            button.setItemMeta(buttonMeta);
+            inventory.setItem(45 + i, button);
+        }
         ItemStack info = new ItemStack(Material.BOOK);
         ItemMeta infoMeta = info.getItemMeta();
         infoMeta.displayName(Component.text("§eItem Model Registry"));
@@ -143,6 +155,10 @@ final class ItemModelManager implements Listener {
         ItemMeta meta = clicked.getItemMeta();
         if (meta == null || meta.displayName() == null) return;
         String id = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(meta.displayName()).trim();
+        if (id.startsWith("Category: ")) {
+            open(player, id.substring("Category: ".length()).toLowerCase(Locale.ROOT));
+            return;
+        }
         ModelEntry entry = entries.get(id);
         if (entry == null) return;
         ItemStack test = new ItemStack(entry.material());
