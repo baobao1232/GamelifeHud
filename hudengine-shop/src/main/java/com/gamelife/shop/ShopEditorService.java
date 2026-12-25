@@ -196,7 +196,9 @@ final class ShopEditorService implements Listener {
         String id = base;
         int suffix = 2;
         while (config.contains("categories." + category + ".items." + id)) id = base + "_" + suffix++;
+        normalizeSlots(config, category);
         String path = "categories." + category + ".items." + id;
+        config.set(path + ".slot", productIds(session, config).size());
         config.set(path + ".material", stored.getType().name());
         config.set(path + ".name", displayName(stored));
         config.set(path + ".buy-price", 0D);
@@ -236,6 +238,7 @@ final class ShopEditorService implements Listener {
         String path = productPath(session, config);
         if (path == null) return;
         config.set(path, null);
+        normalizeSlots(config, session.categoryId);
         if (save(player, session.shopId, config)) {
             reload.run();
             player.sendMessage("§aĐã xóa sản phẩm.");
@@ -366,7 +369,20 @@ final class ShopEditorService implements Listener {
         }
         if (session.categoryId == null) return List.of();
         var section = config.getConfigurationSection("categories." + session.categoryId + ".items");
-        return section == null ? List.of() : section.getKeys(false).stream().sorted().toList();
+        if (section == null) return List.of();
+        return section.getKeys(false).stream().sorted(
+                java.util.Comparator.comparingInt((String key) -> config.getInt("categories." + session.categoryId + ".items." + key + ".slot", Integer.MAX_VALUE))
+                        .thenComparing(String::compareTo)).toList();
+    }
+
+    /** Keep catalog order contiguous: item index N is rendered in Studio ITEM_SLOT row-N. */
+    private void normalizeSlots(YamlConfiguration config, String category) {
+        var section = config.getConfigurationSection("categories." + category + ".items");
+        if (section == null) return;
+        List<String> ids = section.getKeys(false).stream().sorted(
+                java.util.Comparator.comparingInt((String key) -> config.getInt("categories." + category + ".items." + key + ".slot", Integer.MAX_VALUE))
+                        .thenComparing(String::compareTo)).toList();
+        for (int i = 0; i < ids.size(); i++) config.set("categories." + category + ".items." + ids.get(i) + ".slot", i);
     }
 
     private void cycleCategory(EditorSession session) {
