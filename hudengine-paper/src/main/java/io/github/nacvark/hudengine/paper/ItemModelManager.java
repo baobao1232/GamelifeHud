@@ -108,7 +108,7 @@ final class ItemModelManager implements Listener {
                             .sorted()
                             .toList()) {
                         Path relative = itemsDir.relativize(definition);
-                        String itemPath = relative.toString().replace('\\\\', '/');
+                        String itemPath = relative.toString().replace('\\', '/');
                         itemPath = itemPath.substring(0, itemPath.length() - ".json".length());
                         String id = namespace + ":" + itemPath;
                         NamespacedKey key = NamespacedKey.fromString(id);
