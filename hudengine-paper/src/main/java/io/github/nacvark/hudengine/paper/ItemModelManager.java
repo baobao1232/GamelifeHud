@@ -18,6 +18,9 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -51,6 +54,7 @@ final class ItemModelManager implements Listener {
 
     void reload() {
         entries.clear();
+        discoverItemDefinitions();
         if (!file.exists()) {
             try {
                 plugin.getDataFolder().mkdirs();
@@ -62,7 +66,10 @@ final class ItemModelManager implements Listener {
         }
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
         ConfigurationSection models = yaml.getConfigurationSection("models");
-        if (models == null) return;
+        if (models == null) {
+            plugin.getLogger().info("Item models: discovered " + entries.size() + " item definition(s); no manual overrides configured.");
+            return;
+        }
         for (String id : models.getKeys(false)) {
             ConfigurationSection section = models.getConfigurationSection(id);
             if (section == null) continue;
@@ -73,8 +80,52 @@ final class ItemModelManager implements Listener {
                 plugin.getLogger().warning("Skipping invalid item model entry: " + id);
                 continue;
             }
+            // Explicit item-models.yml entries override auto-discovered definitions with the same ID.
             entries.put(id, new ModelEntry(id, category, material, key));
         }
+        plugin.getLogger().info("Item models: loaded " + entries.size() + " definition(s) including automatic discovery.");
+    }
+
+    /**
+     * Discovers modern item definitions from item-model-assets/assets/<namespace>/items/**/*.json.
+     * The resource-pack item definition ID is also the item_model component value.
+     */
+    private void discoverItemDefinitions() {
+        Path assets = plugin.getDataFolder().toPath().resolve("item-model-assets").resolve("assets");
+        if (!Files.isDirectory(assets)) return;
+        int discovered = 0;
+        try (var namespaces = Files.list(assets)) {
+            for (Path namespaceDir : namespaces.filter(Files::isDirectory).toList()) {
+                String namespace = namespaceDir.getFileName().toString();
+                if (!namespace.matches("[a-z0-9_.-]+")) continue;
+                Path itemsDir = namespaceDir.resolve("items");
+                if (!Files.isDirectory(itemsDir)) continue;
+                try (var definitions = Files.walk(itemsDir)) {
+                    for (Path definition : definitions
+                            .filter(Files::isRegularFile)
+                            .filter(path -> path.getFileName().toString().endsWith(".json"))
+                            .filter(path -> !Files.isSymbolicLink(path))
+                            .sorted()
+                            .toList()) {
+                        Path relative = itemsDir.relativize(definition);
+                        String itemPath = relative.toString().replace('\\\\', '/');
+                        itemPath = itemPath.substring(0, itemPath.length() - ".json".length());
+                        String id = namespace + ":" + itemPath;
+                        NamespacedKey key = NamespacedKey.fromString(id);
+                        if (key == null || entries.containsKey(id)) continue;
+                        Path parent = relative.getParent();
+                        String category = parent == null ? "misc"
+                                : parent.getName(0).toString().toLowerCase(Locale.ROOT);
+                        // PAPER is only the carrier item; the item_model definition supplies the visual.
+                        entries.put(id, new ModelEntry(id, category, Material.PAPER, key));
+                        discovered++;
+                    }
+                }
+            }
+        } catch (IOException ex) {
+            plugin.getLogger().warning("Could not scan item model assets: " + ex.getMessage());
+        }
+        plugin.getLogger().info("Item models: auto-discovered " + discovered + " definition(s) from " + assets);
     }
 
     boolean handle(CommandSender sender, String[] args) {
