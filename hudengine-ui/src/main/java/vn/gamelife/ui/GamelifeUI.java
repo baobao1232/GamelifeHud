@@ -2,6 +2,9 @@ package vn.gamelife.ui;
 import vn.gamelife.ui.api.*;
 import vn.gamelife.ui.engine.*;
 import vn.gamelife.ui.menu.MenuManager;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.command.*;
 import org.bukkit.entity.Player;
@@ -66,7 +69,7 @@ public final class GamelifeUI implements Listener,CommandExecutor {
  private void invalidate(Player p){if(sessions.remove(p.getUniqueId())!=null)p.closeDialog();menus.clear(p);}
  @EventHandler public void disableOwner(PluginDisableEvent e){for(var entry:List.copyOf(sessions.entrySet()))if(entry.getValue().owner()==e.getPlugin()){Player p=Bukkit.getPlayer(entry.getKey());if(p!=null)invalidate(p);else sessions.remove(entry.getKey());}}
  public void stop(){for(UUID id:List.copyOf(sessions.keySet())){Player p=Bukkit.getPlayer(id);if(p!=null)invalidate(p);}sessions.clear();HandlerList.unregisterAll(this);HandlerList.unregisterAll(menus);}
- @Override public boolean onCommand(CommandSender sender,Command command,String label,String[] args){if(!sender.hasPermission("gamelifeui.admin"))return true;try{if(menus.handle(sender,args))return true;
+ @Override public boolean onCommand(CommandSender sender,Command command,String label,String[] args){if(!sender.hasPermission("gamelifeui.admin"))return true;try{if(args.length==2&&args[0].equalsIgnoreCase("edit")){String id=args[1].toLowerCase(Locale.ROOT);if(!id.matches("[a-z0-9_-]{1,64}"))throw new IllegalArgumentException("ID menu không hợp lệ");Path screen=getDataFolder().toPath().resolve("screens").resolve(id+".yml");if(!Files.isRegularFile(screen))throw new IllegalArgumentException("Không tìm thấy menu: "+id);String base=getConfig().getString("studio.url","").trim();if(base.isEmpty())throw new IllegalStateException("Chưa cấu hình studio.url trong plugins/GamelifeHUD/config.yml");if(!base.endsWith("/"))base+="/";String link=base+"?menu="+java.net.URLEncoder.encode(id,java.nio.charset.StandardCharsets.UTF_8);if(sender instanceof Player player){player.sendMessage(Component.text("Mở Studio chỉnh menu "+id+"  [BẤM VÀO ĐÂY]").color(NamedTextColor.GREEN).clickEvent(ClickEvent.openUrl(link)));}else sender.sendMessage("Studio menu "+id+": "+link);return true;}if(menus.handle(sender,args))return true;
  if(args.length==1&&args[0].equalsIgnoreCase("reload")){sender.sendMessage(publishMenus()?"Đã cập nhật HUDEngine.zip":"Publish lỗi; xem console");return true;}
  if(args.length==1&&args[0].equalsIgnoreCase("studio")){sender.sendMessage("Mở "+getDataFolder()+"/studio/index.html");return true;}
  if(args.length==2&&args[0].equalsIgnoreCase("preview")){String id=args[1];if(!id.matches("[a-z0-9_-]{1,64}"))throw new IllegalArgumentException("Invalid ID");Path root=getDataFolder().toPath();Screen screen=ScreenLoader.load(root.resolve("screens/"+id+".yml").toFile());ScreenPreview.render(screen,root.resolve("dialog-engine"),root.resolve("previews/"+id+".png"),"");sender.sendMessage("Preview: previews/"+id+".png");return true;}
