@@ -527,25 +527,27 @@ const templates=[
 function installTemplate(factory){
  const pages=factory().map(copy);for(const p of pages)validate(p);
  const template=pages[0];
- let targetIndex=remoteMenuContextId?project.pages.findIndex(p=>p.id===remoteMenuContextId):-1;
- if(targetIndex<0&&remoteMenuContextId&&project.pages.length===1){project.pages[0].id=remoteMenuContextId;targetIndex=0;}
- if(targetIndex>=0){
-  const targetId=project.pages[targetIndex].id;
+ // Host editing is strictly single-page: a template replaces the page currently open.
+ // Never append template pages while connected to the hosted Studio.
+ if(remote&&studioToken){
+  const targetIndex=pageIndex;
+  const targetId=current().id;
   template.id=targetId;
   for(const e of template.items)if(e.actionType==='OPEN_MENU'&&e.actionValue===pages[0].id)e.actionValue=targetId;
-  change(()=>{project.pages[targetIndex]=template;pageIndex=targetIndex;selected='';preview=false;});
+  change(()=>{project.pages.splice(targetIndex,1,template);pageIndex=targetIndex;selected='';preview=false;});
+  remoteMenuContextId=targetId;
   $('library').close();
-  status('Đã thay nội dung mẫu vào trang '+targetId+'. Không tạo trang mới; ID trang được giữ nguyên.');
+  status('Đã ghi đè nội dung mẫu lên menu '+targetId+'. Không tạo trang mới.');
   return;
  }
- // In a local project without a remote editing target, retain the normal add-template behavior.
+ // Local, disconnected projects retain the normal add-template workflow.
  const used=project.pages.map(p=>p.id),remap=new Map();
  for(const p of pages){const next=unique(p.id,used);remap.set(p.id,next);used.push(next);}
  for(const p of pages){p.id=remap.get(p.id);for(const e of p.items)if(e.actionType==='OPEN_MENU'&&remap.has(e.actionValue))e.actionValue=remap.get(e.actionValue);}
  if(project.pages.length+pages.length>100)throw Error('Project tối đa 100 trang');
  change(()=>{project.pages.push(...pages);pageIndex=project.pages.length-pages.length;selected='';preview=false;});
  $('library').close();
- status('Đã thêm '+pages.length+' trang mẫu vào project.');
+ status('Đã thêm '+pages.length+' trang mẫu vào project cục bộ.');
 }
 const categoryFor=(name,cat)=>cat||({'Giáng Sinh':'event','Profile User':'rpg','Shop':'shop','Quest Journal':'rpg','Inventory':'rpg','Skill Tree':'rpg','Crafting':'rpg','Leaderboard':'social','Guild':'social','Battle Pass':'event','Teleport':'system','Settings':'system'})[name]||'system';
 const categoryLabel={shop:'Cửa hàng',rpg:'RPG',social:'Cộng đồng',event:'Sự kiện',system:'Hệ thống',animation:'Animation'};
@@ -599,8 +601,9 @@ function libraryRender(){
  stopRoulette();galleryObserver?.disconnect();
  galleryObserver=typeof ResizeObserver==='function'?new ResizeObserver(entries=>{for(const e of entries)e.target._fit?.()}):null;
  const area=$('libraryGrid');area.replaceChildren();const query=$('templateSearch').value.toLocaleLowerCase('vi').trim();let count=0;
- const editingMenu=!!remoteMenuContextId&&project.pages.some(p=>p.id===remoteMenuContextId);
- $('library').querySelector('.library-header p').textContent=editingMenu?'Chọn mẫu để áp dụng trực tiếp vào menu '+remoteMenuContextId+'. ID menu sẽ được giữ nguyên.':'Chọn mẫu, xem trước rồi thêm vào project hiện tại.';
+ const editingMenu=!!(remote&&studioToken&&project.pages.length);
+ const editingMenuId=editingMenu?current().id:'';
+ $('library').querySelector('.library-header p').textContent=editingMenu?'Chọn mẫu để GHI ĐÈ trang đang mở ('+editingMenuId+'). Không tạo trang mới.':'Chọn mẫu, xem trước rồi thêm vào project hiện tại.';
  for(const [name,description,factory,cat] of templates){
   const category=categoryFor(name,cat);if(libraryCategory!=='all'&&libraryCategory!==category)continue;
   if(!(name+' '+description+' '+categoryLabel[category]).toLocaleLowerCase('vi').includes(query))continue;
@@ -608,7 +611,7 @@ function libraryRender(){
   const card=document.createElement('article');card.className='template-card';const thumb=document.createElement('div');thumb.className='template-thumb';
   const title=document.createElement('strong');title.textContent=name;const caption=document.createElement('small');caption.textContent=description;
   const info=document.createElement('div');info.className='template-info';for(const value of [categoryLabel[category],pages.length+' trang',page.width+' × '+page.height]){let b=document.createElement('span');b.textContent=value;info.append(b)}
-  const actions=document.createElement('div');actions.className='template-actions';const use=document.createElement('button');use.className='primary';use.textContent=editingMenu?'Áp dụng vào '+remoteMenuContextId:'Thêm mẫu';use.onclick=()=>safe(async()=>installTemplate(factory));
+  const actions=document.createElement('div');actions.className='template-actions';const use=document.createElement('button');use.className='primary';use.textContent=editingMenu?'Ghi đè trang '+editingMenuId:'Thêm mẫu';use.onclick=()=>safe(async()=>installTemplate(factory));
   card.append(thumb,title,caption,info,actions);area.append(card);makeThumbnail(page,thumb);
   if(category==='animation'){const play=document.createElement('button');play.textContent='Quay thử';play.onclick=()=>runRoulette(thumb,result=>{caption.textContent='Kết quả minh họa: '+result});actions.append(play)}
   actions.append(use);
