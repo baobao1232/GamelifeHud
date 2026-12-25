@@ -169,7 +169,7 @@ final class ShopEditorService implements Listener {
             return;
         }
         YamlConfiguration config = read(session.shopId);
-        String category = firstCategory(config);
+        String category = session.categoryId != null ? session.categoryId : firstCategory(config);
         if (category == null) {
             player.sendMessage("§cShop chưa có danh mục. Hãy tạo danh mục trong file shops trước.");
             return;
