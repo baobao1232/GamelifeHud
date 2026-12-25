@@ -45,6 +45,9 @@ public final class CompiledScreenPack {
                         Path png=work.resolve(screen.id()+".png");
                         // Dynamic text is omitted from the baked image; its glyphs are drawn at open time.
                         Screen baked=new Screen(screen.id(),screen.width(),screen.height(),screen.elements().stream()
+                            // icon-N is a runtime data slot: never bake the Studio sample image.
+                            // The renderer inserts the catalog item's icon into this exact position.
+                            .filter(el->!(el.kind()==Screen.Kind.IMAGE&&el.id().matches("icon-[0-9]{1,2}")))
                             .map(el->el.kind()==Screen.Kind.TEXT&&el.text().contains("{")?el.withText(""):el).toList());
                         ScreenPreview.render(baked,assets,png,"");
                         BufferedImage image=ImageIO.read(png.toFile());
