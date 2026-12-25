@@ -157,11 +157,9 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
             if (!(sender instanceof Player player)) { say(sender, "Hãy mở trình chỉnh sửa trong game."); return true; }
             String id = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "general";
             if (!id.matches("[a-z0-9_-]{1,32}")) { say(player, "ID Shop không hợp lệ."); return true; }
-            Path screen = plugin.getDataFolder().toPath().resolve("screens").resolve(id + ".yml");
-            if (!stores.containsKey(id) && (!Files.isRegularFile(screen) || Files.isSymbolicLink(screen))) {
-                say(player, "Không tìm thấy Shop hoặc menu GLUI: " + id);
-                return true;
-            }
+            // The catalog is created on demand by the editor. Do not require a
+            // screens/<id>.yml file here: Studio's published screen may be in the
+            // compiled menu cache even when the source file is stored elsewhere.
             editor.open(player, id);
             return true;
         }
