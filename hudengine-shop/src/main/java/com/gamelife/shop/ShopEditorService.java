@@ -135,6 +135,10 @@ final class ShopEditorService implements Listener {
             openCatalog(player, session);
         } else if (slot == 49) {
             addFromHand(player, session);
+        } else if (slot == 50) {
+            cycleCategory(session);
+            session.page = 0;
+            openCatalog(player, session);
         } else if (slot == 53) {
             int pages = Math.max(1, (productIds(session).size() + PAGE_SIZE - 1) / PAGE_SIZE);
             if (session.page + 1 < pages) {
@@ -204,9 +208,6 @@ final class ShopEditorService implements Listener {
         stored.setAmount(1);
         config.set(path + ".material", stored.getType().name());
         config.set(path + ".item", stored);
-        if (!config.getString(path + ".name", "").isBlank() && config.getString(path + ".name", "").equalsIgnoreCase(session.productId)) {
-            config.set(path + ".name", displayName(stored));
-        }
         if (save(session.shopId, config)) {
             reload.run();
             player.sendMessage("§aĐã thay vật phẩm trong slot.");
@@ -307,7 +308,7 @@ final class ShopEditorService implements Listener {
         inventory.setItem(45, button(Material.ARROW, "§eTrang trước"));
         inventory.setItem(48, button(Material.BARRIER, "§cĐóng"));
         inventory.setItem(49, button(Material.LIME_DYE, "§aThêm vật phẩm từ tay chính"));
-        inventory.setItem(50, button(Material.PAPER, "§fDanh mục: " + session.categoryId));
+        inventory.setItem(50, button(Material.PAPER, "§fDanh mục: " + config.getString("categories." + session.categoryId + ".name", session.categoryId) + " §7(click để đổi)"));
         inventory.setItem(53, button(Material.ARROW, "§eTrang sau"));
         session.detail = false;
         session.inventory = inventory;
@@ -350,6 +351,15 @@ final class ShopEditorService implements Listener {
         if (session.categoryId == null) return List.of();
         var section = config.getConfigurationSection("categories." + session.categoryId + ".items");
         return section == null ? List.of() : section.getKeys(false).stream().sorted().toList();
+    }
+
+    private void cycleCategory(EditorSession session) {
+        YamlConfiguration config = read(session.shopId);
+        var categories = config.getConfigurationSection("categories");
+        if (categories == null || categories.getKeys(false).isEmpty()) return;
+        List<String> ids = categories.getKeys(false).stream().sorted().toList();
+        int current = ids.indexOf(session.categoryId);
+        session.categoryId = ids.get((current + 1 + ids.size()) % ids.size());
     }
 
     private String firstCategory(YamlConfiguration config) {
