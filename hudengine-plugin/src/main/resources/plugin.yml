@@ -22,7 +22,7 @@ commands:
   glui:
     description: Quản lý Canvas UI và Studio
     aliases: [de, dialogs]
-    usage: /glui <list|open|create|edit|publish|studio>
+    usage: /glui <list|open|create|edit|publish|studio|models>
     permission: gamelifeui.admin
   hudengine:
     description: Quản lý HUD của người chơi
@@ -40,6 +40,9 @@ permissions:
     description: Reload thanh máu và resource pack GameLifeHUD.
     default: op
   gamelifeui.admin:
+    default: op
+  gamelifehud.models:
+    description: Xem và thử nghiệm item model đã đăng ký
     default: op
   hudengine.*:
     description: Toàn bộ quyền của GamelifeHUD
