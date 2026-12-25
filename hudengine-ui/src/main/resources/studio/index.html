@@ -592,6 +592,8 @@ function libraryRender(){
  stopRoulette();galleryObserver?.disconnect();
  galleryObserver=typeof ResizeObserver==='function'?new ResizeObserver(entries=>{for(const e of entries)e.target._fit?.()}):null;
  const area=$('libraryGrid');area.replaceChildren();const query=$('templateSearch').value.toLocaleLowerCase('vi').trim();let count=0;
+ const editingMenu=!!remoteMenuContextId&&project.pages.some(p=>p.id===remoteMenuContextId);
+ $('library').querySelector('.library-header p').textContent=editingMenu?'Chọn mẫu để áp dụng trực tiếp vào menu '+remoteMenuContextId+'. ID menu sẽ được giữ nguyên.':'Chọn mẫu, xem trước rồi thêm vào project hiện tại.';
  for(const [name,description,factory,cat] of templates){
   const category=categoryFor(name,cat);if(libraryCategory!=='all'&&libraryCategory!==category)continue;
   if(!(name+' '+description+' '+categoryLabel[category]).toLocaleLowerCase('vi').includes(query))continue;
@@ -599,7 +601,7 @@ function libraryRender(){
   const card=document.createElement('article');card.className='template-card';const thumb=document.createElement('div');thumb.className='template-thumb';
   const title=document.createElement('strong');title.textContent=name;const caption=document.createElement('small');caption.textContent=description;
   const info=document.createElement('div');info.className='template-info';for(const value of [categoryLabel[category],pages.length+' trang',page.width+' × '+page.height]){let b=document.createElement('span');b.textContent=value;info.append(b)}
-  const actions=document.createElement('div');actions.className='template-actions';const use=document.createElement('button');use.className='primary';use.textContent='Thêm mẫu';use.onclick=()=>safe(async()=>installTemplate(factory));
+  const actions=document.createElement('div');actions.className='template-actions';const use=document.createElement('button');use.className='primary';use.textContent=editingMenu?'Áp dụng vào '+remoteMenuContextId:'Thêm mẫu';use.onclick=()=>safe(async()=>installTemplate(factory));
   card.append(thumb,title,caption,info,actions);area.append(card);makeThumbnail(page,thumb);
   if(category==='animation'){const play=document.createElement('button');play.textContent='Quay thử';play.onclick=()=>runRoulette(thumb,result=>{caption.textContent='Kết quả minh họa: '+result});actions.append(play)}
   actions.append(use);
