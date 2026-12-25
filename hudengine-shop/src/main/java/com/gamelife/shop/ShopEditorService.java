@@ -66,8 +66,24 @@ final class ShopEditorService implements Listener {
             return;
         }
         Path file = shopFile(shopId);
+        Path screen = plugin.getDataFolder().toPath().resolve("screens").resolve(shopId + ".yml");
+        if (!Files.exists(file) && Files.isRegularFile(screen) && !Files.isSymbolicLink(screen)) {
+            try (var input = plugin.getResource("shops/general.yml")) {
+                if (input == null) throw new IOException("Thiếu mẫu shops/general.yml");
+                String sample = new String(input.readAllBytes(), StandardCharsets.UTF_8)
+                        .replaceFirst("(?m)^id: general$", "id: " + shopId)
+                        .replaceFirst("(?m)^name: .*", "name: \"Cửa hàng " + shopId + "\"");
+                Files.createDirectories(file.getParent());
+                Files.writeString(file, sample, StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE_NEW);
+                reload.run();
+                player.sendMessage("§aĐã liên kết dữ liệu Shop với menu GLUI: " + shopId);
+            } catch (Exception ex) {
+                player.sendMessage("§cKhông khởi tạo được dữ liệu Shop: " + ex.getMessage());
+                return;
+            }
+        }
         if (!Files.isRegularFile(file) || Files.isSymbolicLink(file)) {
-            player.sendMessage("§cKhông tìm thấy dữ liệu Shop: " + shopId);
+            player.sendMessage("§cKhông tìm thấy Shop hoặc menu GLUI: " + shopId);
             return;
         }
         EditorSession session = new EditorSession(shopId);
