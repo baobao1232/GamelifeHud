@@ -55,6 +55,7 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
     private final Set<UUID> trading = ConcurrentHashMap.newKeySet();
     private volatile Map<String, Store> stores = Map.of();
     private final vn.gamelife.ui.GamelifeUI dialogs;
+    private ShopEditorService editor;
 
     public ShopService(JavaPlugin plugin,vn.gamelife.ui.GamelifeUI dialogs) {
         this.plugin=plugin;this.dialogs=dialogs;
@@ -62,6 +63,8 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
 
     public void start() {
         loadStores();
+        editor = new ShopEditorService(plugin, this::reload);
+        editor.start();
         PluginCommand command = plugin.getCommand("shop");
         if (command != null) {
             command.setExecutor(this);
@@ -88,6 +91,7 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
     public void stop() {
         sessions.clear();
         trading.clear();
+        if (editor != null) editor.stop();
         org.bukkit.event.HandlerList.unregisterAll(this);
 
     }
@@ -150,7 +154,8 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
             if (!admin(sender)) return true;
             if (!(sender instanceof Player player)) { say(sender, "Hãy mở trình chỉnh sửa trong game."); return true; }
             String id = args.length > 1 ? args[1] : "general";
-            say(player, "Mở plugins/GamelifeHUD/studio/index.html; menu: "+dialogFor(id));
+            if (!stores.containsKey(id)) { say(player, "Không tìm thấy cửa hàng: " + id); return true; }
+            editor.open(player, id);
             return true;
         }
         if (args.length > 0 && args[0].equalsIgnoreCase("create")) {
@@ -312,7 +317,8 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
         if (vault == null) { session.status = "Economy của cửa hàng chưa khả dụng."; return; }
         if (!vault.allowed(player) || !vault.validAmount(total)) { session.status = "Số tiền không hợp lệ với loại tiền này."; return; }
         PlayerInventory inv = player.getInventory();
-        ItemStack stack = new ItemStack(product.material, qty);
+        ItemStack stack = product.item.clone();
+        stack.setAmount(qty);
         if (buying) {
             if (!spaceFor(inv, stack, qty)) { session.status = "Túi đồ không đủ chỗ."; return; }
             if (vault.balance(player) + 1e-7 < total) { session.status = "Bạn không đủ tiền."; return; }
@@ -445,14 +451,20 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
                             if (itemSection != null) for (String itemId : itemSection.getKeys(false)) {
                                 ConfigurationSection item = itemSection.getConfigurationSection(itemId);
                                 if (item == null) continue;
-                                Material material = Material.matchMaterial(item.getString("material", ""));
+                                ItemStack stack = item.getItemStack("item");
+                                if (stack == null) {
+                                    Material material = Material.matchMaterial(item.getString("material", ""));
+                                    if (material != null && material.isItem() && !material.isAir()) stack = new ItemStack(material);
+                                }
                                 double buy = item.getDouble("buy-price", 0), sell = item.getDouble("sell-price", 0);
-                                if (material == null || !material.isItem() || material.isAir()
+                                if (stack == null || stack.getType().isAir() || !stack.getType().isItem()
                                         || !validPrice(buy) || !validPrice(sell)) {
                                     plugin.getLogger().warning("Bỏ qua vật phẩm Shop không hợp lệ: " + id + "/" + itemId);
                                     continue;
                                 }
-                                products.add(new Product(material, item.getString("name", itemId), buy, sell));
+                                stack = stack.clone();
+                                stack.setAmount(1);
+                                products.add(new Product(stack, item.getString("name", itemId), buy, sell));
                             }
                             categories.add(new Category(section.getString("name", catId), List.copyOf(products)));
                         }
@@ -488,7 +500,7 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
         sender.sendMessage(Component.text("[Shop] " + text));
     }
 
-    private record Product(Material material, String name, double buy, double sell) {}
+    private record Product(ItemStack item, String name, double buy, double sell) {}
     private record Category(String name, List<Product> products) {}
     private record Store(String id, String name, String permission, String economy, String currency, List<Category> categories) {}
 
