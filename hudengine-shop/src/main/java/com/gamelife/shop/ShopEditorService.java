@@ -186,7 +186,7 @@ final class ShopEditorService implements Listener {
         config.set(path + ".buy-price", 0D);
         config.set(path + ".sell-price", 0D);
         config.set(path + ".item", stored);
-        if (save(session.shopId, config)) {
+        if (save(player, session.shopId, config)) {
             reload.run();
             session.productId = id;
             session.categoryId = category;
@@ -208,7 +208,7 @@ final class ShopEditorService implements Listener {
         stored.setAmount(1);
         config.set(path + ".material", stored.getType().name());
         config.set(path + ".item", stored);
-        if (save(session.shopId, config)) {
+        if (save(player, session.shopId, config)) {
             reload.run();
             player.sendMessage("§aĐã thay vật phẩm trong slot.");
             openDetails(player, session);
@@ -220,7 +220,7 @@ final class ShopEditorService implements Listener {
         String path = productPath(session, config);
         if (path == null) return;
         config.set(path, null);
-        if (save(session.shopId, config)) {
+        if (save(player, session.shopId, config)) {
             reload.run();
             player.sendMessage("§aĐã xóa sản phẩm.");
             session.productId = null;
@@ -272,7 +272,7 @@ final class ShopEditorService implements Listener {
             }
             config.set(path + (prompt == Prompt.BUY ? ".buy-price" : ".sell-price"), price);
         }
-        if (save(session.shopId, config)) {
+        if (save(player, session.shopId, config)) {
             reload.run();
             openDetails(player, session);
         }
@@ -378,7 +378,7 @@ final class ShopEditorService implements Listener {
         return YamlConfiguration.loadConfiguration(shopFile(id).toFile());
     }
 
-    private boolean save(String id, YamlConfiguration config) {
+    private boolean save(Player player, String id, YamlConfiguration config) {
         Path file = shopFile(id);
         Path temp = null;
         try {
@@ -393,8 +393,7 @@ final class ShopEditorService implements Listener {
             return true;
         } catch (Exception ex) {
             plugin.getLogger().warning("Shop editor không lưu được " + id + ": " + ex.getMessage());
-            Player player = Bukkit.getOnlinePlayers().stream().filter(p -> sessions.containsKey(p.getUniqueId())).findFirst().orElse(null);
-            if (player != null) player.sendMessage("§cKhông lưu được Shop: " + ex.getMessage());
+            player.sendMessage("§cKhông lưu được Shop: " + ex.getMessage());
             return false;
         } finally {
             if (temp != null) try { Files.deleteIfExists(temp); } catch (IOException ignored) { }
