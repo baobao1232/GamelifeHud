@@ -332,6 +332,8 @@ async function remoteLoad(list){
  for(const name of ids){
   const p=await (await remoteApi('menu/'+encodeURIComponent(name))).json();
   if(p.flattened&&!confirm('Menu '+name+' dùng layout lồng nhau. Nếu lưu lại sẽ chuyển thành canvas XY. Tiếp tục?'))continue;
+  // The requested host menu path is canonical; some legacy screen payloads omit or mismatch their own id.
+  p.id=name;
   p.items=p.items.map(normalize);validate(p);pages.push(p);
   for(const el of p.items.filter(e=>['IMAGE','IMAGE_BUTTON','ITEM_SLOT'].includes(e.type)&&e.image)){
    if(assets[el.image])continue;
@@ -524,7 +526,8 @@ const templates=[
 ];
 function installTemplate(factory){
  const pages=factory().map(copy);for(const p of pages)validate(p);
- const targetIndex=remoteMenuContextId?project.pages.findIndex(p=>p.id===remoteMenuContextId):-1;
+ let targetIndex=remoteMenuContextId?project.pages.findIndex(p=>p.id===remoteMenuContextId):-1;
+ if(targetIndex<0&&remoteMenuContextId&&project.pages.length===1){project.pages[0].id=remoteMenuContextId;targetIndex=0;}
  const used=project.pages.filter((p,i)=>i!==targetIndex).map(p=>p.id),remap=new Map();
  if(targetIndex>=0)remap.set(pages[0].id,project.pages[targetIndex].id);
  for(let i=0;i<pages.length;i++){
