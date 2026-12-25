@@ -1,0 +1,170 @@
+package io.github.nacvark.hudengine.paper;
+
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.command.CommandSender;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Registry and in-game browser for modern Minecraft item_model component entries.
+ * Legacy CustomModelData data is deliberately not read or modified here.
+ */
+final class ItemModelManager implements Listener {
+    private static final String TITLE = "§8GameLifeHUD §7| §fItem Models";
+    private static final int PAGE_SIZE = 45;
+    private final JavaPlugin plugin;
+    private final File file;
+    private final Map<String, ModelEntry> entries = new LinkedHashMap<>();
+    private final Map<Player, String> openCategory = new java.util.HashMap<>();
+
+    private record ModelEntry(String id, String category, Material material, NamespacedKey itemModel) {}
+
+    ItemModelManager(JavaPlugin plugin) {
+        this.plugin = plugin;
+        this.file = new File(plugin.getDataFolder(), "item-models.yml");
+    }
+
+    void start() {
+        reload();
+        Bukkit.getPluginManager().registerEvents(this, plugin);
+    }
+
+    void reload() {
+        entries.clear();
+        if (!file.exists()) {
+            try {
+                plugin.getDataFolder().mkdirs();
+                file.createNewFile();
+            } catch (Exception ex) {
+                plugin.getLogger().warning("Cannot create item-models.yml: " + ex.getMessage());
+                return;
+            }
+        }
+        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
+        ConfigurationSection models = yaml.getConfigurationSection("models");
+        if (models == null) return;
+        for (String id : models.getKeys(false)) {
+            ConfigurationSection section = models.getConfigurationSection(id);
+            if (section == null) continue;
+            String category = section.getString("category", "misc").toLowerCase(Locale.ROOT);
+            Material material = Material.matchMaterial(section.getString("material", "PAPER"));
+            NamespacedKey key = NamespacedKey.fromString(section.getString("item-model", ""));
+            if (!id.matches("[a-z0-9_.-]+:[a-z0-9_./-]+") || material == null || material.isAir() || key == null) {
+                plugin.getLogger().warning("Skipping invalid item model entry: " + id);
+                continue;
+            }
+            entries.put(id, new ModelEntry(id, category, material, key));
+        }
+    }
+
+    boolean handle(CommandSender sender, String[] args) {
+        if (args.length < 2 || !args[0].equalsIgnoreCase("models")) return false;
+        if (!sender.hasPermission("gamelifehud.models")) {
+            sender.sendMessage(Component.text("Bạn không có quyền quản lý Item Models."));
+            return true;
+        }
+        if (args.length == 3 && args[1].equalsIgnoreCase("reload")) {
+            reload();
+            sender.sendMessage(Component.text("Đã tải " + entries.size() + " item model."));
+            return true;
+        }
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(Component.text("Lệnh này chỉ dành cho người chơi."));
+            return true;
+        }
+        String category = args.length >= 3 ? args[2].toLowerCase(Locale.ROOT) : "all";
+        open(player, category);
+        return true;
+    }
+
+    private void open(Player player, String category) {
+        List<ModelEntry> visible = entries.values().stream()
+                .filter(entry -> category.equals("all") || entry.category().equals(category))
+                .sorted(Comparator.comparing(ModelEntry::category).thenComparing(ModelEntry::id))
+                .toList();
+        Inventory inventory = Bukkit.createInventory(null, 54, Component.text(TITLE));
+        int slot = 0;
+        for (ModelEntry entry : visible.stream().limit(PAGE_SIZE).toList()) {
+            ItemStack icon = new ItemStack(entry.material());
+            ItemMeta meta = icon.getItemMeta();
+            meta.setItemModel(entry.itemModel());
+            meta.displayName(Component.text("§f" + entry.id()));
+            meta.lore(List.of(
+                    Component.text("§7Category: §f" + entry.category()),
+                    Component.text("§7Base item: §f" + entry.material()),
+                    Component.text("§7item_model: §f" + entry.itemModel()),
+                    Component.text("§eClick để nhận vật phẩm thử nghiệm")
+            ));
+            icon.setItemMeta(meta);
+            inventory.setItem(slot++, icon);
+        }
+        ItemStack info = new ItemStack(Material.BOOK);
+        ItemMeta infoMeta = info.getItemMeta();
+        infoMeta.displayName(Component.text("§eItem Model Registry"));
+        infoMeta.lore(List.of(
+                Component.text("§7Đã đăng ký: §f" + entries.size()),
+                Component.text("§7Danh mục: §fall"),
+                Component.text("§8Dữ liệu: plugins/GamelifeHUD/item-models.yml"),
+                Component.text("§8Dùng /glui models reload sau khi sửa file")
+        ));
+        info.setItemMeta(infoMeta);
+        inventory.setItem(49, info);
+        openCategory.put(player, category);
+        player.openInventory(inventory);
+    }
+
+    @EventHandler
+    public void click(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player) || !openCategory.containsKey(player)) return;
+        if (!TITLE.equals(event.getView().getTitle())) return;
+        event.setCancelled(true);
+        ItemStack clicked = event.getCurrentItem();
+        if (clicked == null || clicked.getType().isAir() || event.getRawSlot() >= event.getView().getTopInventory().getSize()) return;
+        ItemMeta meta = clicked.getItemMeta();
+        if (meta == null || meta.displayName() == null) return;
+        String id = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(meta.displayName()).trim();
+        ModelEntry entry = entries.get(id);
+        if (entry == null) return;
+        ItemStack test = new ItemStack(entry.material());
+        ItemMeta testMeta = test.getItemMeta();
+        testMeta.setItemModel(entry.itemModel());
+        testMeta.displayName(Component.text(entry.id()));
+        test.setItemMeta(testMeta);
+        Map<Integer, ItemStack> leftovers = player.getInventory().addItem(test);
+        leftovers.values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
+        player.sendMessage(Component.text("Đã nhận vật phẩm thử: " + entry.id()));
+    }
+
+    @EventHandler
+    public void drag(InventoryDragEvent event) {
+        if (event.getWhoClicked() instanceof Player player && openCategory.containsKey(player)
+                && TITLE.equals(event.getView().getTitle())) event.setCancelled(true);
+    }
+
+    @EventHandler
+    public void close(org.bukkit.event.inventory.InventoryCloseEvent event) {
+        if (event.getPlayer() instanceof Player player && TITLE.equals(event.getView().getTitle())) {
+            openCategory.remove(player);
+        }
+    }
+}
