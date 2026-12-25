@@ -230,7 +230,10 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
         return dialogs.hasScreen(legacy) ? legacy : DIALOG;
     }
     private void refresh(Player player,Session session){
-        dialogs.open(plugin,player,dialogFor(session.storeId),action->handleAction(player,action));
+        dialogs.openControlled(player,dialogFor(session.storeId),action->handleAction(player,action),
+                java.util.function.UnaryOperator.identity(),
+                elementId->slotText(session,stores.get(session.storeId),elementId),
+                elementId->slotIcon(session,stores.get(session.storeId),elementId));
     }
 
     private void open(Player player, String id) {
@@ -387,6 +390,30 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
             if (needed <= 0) return true;
         }
         return false;
+    }
+
+    private static Product productForElement(Session session,Store store,String elementId,String prefix){
+        if(session==null||store==null||elementId==null||!elementId.matches(prefix+"-[0-9]{1,2}"))return null;
+        int slot;
+        try{slot=Integer.parseInt(elementId.substring(prefix.length()+1));}catch(NumberFormatException ex){return null;}
+        if(slot<0||slot>=store.pageSize)return null;
+        Category category=category(store,session);if(category==null)return null;
+        int index=session.page*store.pageSize+slot;
+        return index>=0&&index<category.products.size()?category.products.get(index):null;
+    }
+    private static String slotText(Session session,Store store,String elementId){
+        if(elementId!=null&&elementId.startsWith("itemname-")){
+            Product product=productForElement(session,store,elementId,"itemname");return product==null?"":product.name;
+        }
+        if(elementId!=null&&elementId.startsWith("price-")){
+            Product product=productForElement(session,store,elementId,"price");
+            return product==null||product.buy<=0?"—":money(product.buy)+(store.currency.isBlank()?"":" "+store.currency);
+        }
+        return "";
+    }
+    private static String slotIcon(Session session,Store store,String elementId){
+        Product product=productForElement(session,store,elementId,"icon");
+        return product==null?"":product.item.getType().name();
     }
 
     private String placeholder(Player player, String key) {

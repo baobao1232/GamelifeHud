@@ -51,13 +51,15 @@ public final class GamelifeUI implements Listener,CommandExecutor {
  public boolean isOpen(Player p,String screen){Session s=sessions.get(p.getUniqueId());return s!=null&&s.screen().equals(screen)&&s.expires()>System.currentTimeMillis();}
  public void openScreen(Plugin caller,Player p,Screen screen,Consumer<String> callback){var c=compiled.get(screen.id());if(c==null||!c.screen().equals(screen))throw new IllegalStateException("Menu chưa publish: "+screen.id());openCompiled(caller,p,c,callback);}
  public void open(Plugin caller,Player p,String id,Consumer<String> callback){var c=compiled.get(id);if(c==null)throw new IllegalStateException("Menu chưa publish: "+id);openCompiled(caller,p,c,callback);}
- public void openControlled(Player p,String id,Consumer<String> callback,UnaryOperator<String> resolver){var c=compiled.get(id);if(c==null)throw new IllegalStateException("Menu chưa publish: "+id);openCompiled(owner,p,c,callback,resolver);}
+ public void openControlled(Player p,String id,Consumer<String> callback,UnaryOperator<String> resolver){openControlled(p,id,callback,resolver,elementId->null,elementId->null);}
+ public void openControlled(Player p,String id,Consumer<String> callback,UnaryOperator<String> resolver,java.util.function.Function<String,String> elementTextResolver,java.util.function.Function<String,String> iconResolver){var c=compiled.get(id);if(c==null)throw new IllegalStateException("Menu chưa publish: "+id);openCompiled(owner,p,c,callback,resolver,elementTextResolver,iconResolver);}
  private void openCompiled(Plugin caller,Player p,CompiledScreenPack.Compiled c,Consumer<String> callback){openCompiled(caller,p,c,callback,UnaryOperator.identity());}
- private void openCompiled(Plugin caller,Player p,CompiledScreenPack.Compiled c,Consumer<String> callback,UnaryOperator<String> resolver){
+ private void openCompiled(Plugin caller,Player p,CompiledScreenPack.Compiled c,Consumer<String> callback,UnaryOperator<String> resolver){openCompiled(caller,p,c,callback,resolver,elementId->null,elementId->null);}
+ private void openCompiled(Plugin caller,Player p,CompiledScreenPack.Compiled c,Consumer<String> callback,UnaryOperator<String> resolver,java.util.function.Function<String,String> elementTextResolver,java.util.function.Function<String,String> iconResolver){
   if(!Bukkit.isPrimaryThread())throw new IllegalStateException("Use Paper main thread");if(!caller.isEnabled()||!p.isOnline())return;
   Set<String> ids=new HashSet<>();for(var el:c.screen().elements())if(el.action()!=null&&!ids.add(el.action()))throw new IllegalArgumentException("Duplicate action: "+el.action());
   String token=UUID.randomUUID().toString();sessions.put(p.getUniqueId(),new Session(caller,token,c.screen().id(),Set.copyOf(ids),callback,System.currentTimeMillis()+120000));
-  try{CompiledScreenRenderer.show(p,c,token,v->playerData.resolve(p,resolver.apply(v)));}catch(RuntimeException|LinkageError ex){sessions.remove(p.getUniqueId());throw ex;}
+  try{CompiledScreenRenderer.show(p,c,token,v->playerData.resolve(p,resolver.apply(v)),elementTextResolver,iconResolver);}catch(RuntimeException|LinkageError ex){sessions.remove(p.getUniqueId());throw ex;}
  }
  public void close(Plugin caller,Player p){Session s=sessions.get(p.getUniqueId());if(s!=null&&s.owner()==caller){sessions.remove(p.getUniqueId());p.closeDialog();}}
  @EventHandler public void click(PlayerCustomClickEvent event){var key=event.getIdentifier();if(!key.namespace().equals("gamelifeui")||!key.value().startsWith("dialog/"))return;if(!(event.getCommonConnection() instanceof PlayerGameConnection c))return;String[] parts=key.value().split("/",3);if(parts.length!=3)return;Player p=c.getPlayer();long received=System.nanoTime();
