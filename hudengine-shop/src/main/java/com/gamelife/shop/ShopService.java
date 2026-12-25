@@ -155,8 +155,13 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
         if (args.length > 0 && args[0].equalsIgnoreCase("edit")) {
             if (!admin(sender)) return true;
             if (!(sender instanceof Player player)) { say(sender, "Hãy mở trình chỉnh sửa trong game."); return true; }
-            String id = args.length > 1 ? args[1] : "general";
-            if (!stores.containsKey(id)) { say(player, "Không tìm thấy cửa hàng: " + id); return true; }
+            String id = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "general";
+            if (!id.matches("[a-z0-9_-]{1,32}")) { say(player, "ID Shop không hợp lệ."); return true; }
+            Path screen = plugin.getDataFolder().toPath().resolve("screens").resolve(id + ".yml");
+            if (!stores.containsKey(id) && (!Files.isRegularFile(screen) || Files.isSymbolicLink(screen))) {
+                say(player, "Không tìm thấy Shop hoặc menu GLUI: " + id);
+                return true;
+            }
             editor.open(player, id);
             return true;
         }
