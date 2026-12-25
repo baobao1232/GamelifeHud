@@ -458,7 +458,9 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
                             if (section == null) continue;
                             List<Product> products = new ArrayList<>();
                             ConfigurationSection itemSection = section.getConfigurationSection("items");
-                            if (itemSection != null) for (String itemId : itemSection.getKeys(false).stream().sorted().toList()) {
+                            if (itemSection != null) for (String itemId : itemSection.getKeys(false).stream().sorted(
+                                    Comparator.comparingInt((String key) -> itemSection.getInt(key + ".slot", Integer.MAX_VALUE))
+                                            .thenComparing(String::compareTo)).toList()) {
                                 ConfigurationSection item = itemSection.getConfigurationSection(itemId);
                                 if (item == null) continue;
                                 ItemStack stack = item.getItemStack("item");
