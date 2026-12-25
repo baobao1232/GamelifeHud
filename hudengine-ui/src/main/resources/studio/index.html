@@ -258,7 +258,7 @@ $('loadScreenYaml').onclick=()=>safe(async()=>{
 });
 $('openProject').onclick=()=>$('file').click();$('file').onchange=ev=>safe(async()=>{let v=JSON.parse(await ev.target.files[0].text());if(!v.pages&&Array.isArray(v.items))v={pages:[{id:v.name,width:360,height:180,items:v.items}],assets:{}};if(!Array.isArray(v.pages)||!v.pages.length||v.pages.length>100)throw Error('Project lỗi');v.assets=v.assets||{};let pageIds=new Set();for(let p of v.pages){p.items=p.items.map(normalize);validate(p);if(pageIds.has(p.id))throw Error('ID trang trùng');pageIds.add(p.id)}for(let [k,val] of Object.entries(v.assets))if(!/^(?:[a-z0-9_-]+\/)*[a-z0-9_.-]+\.png$/.test(k)||k.includes('..')||typeof val!=='string'||!val.startsWith('data:image/png;base64,'))throw Error('Asset lỗi');change(()=>{project=v;pageIndex=0;selected=''});ev.target.value=''});
 const remote=location.protocol==='http:'||location.protocol==='https:';
-let studioToken='';
+let studioToken='',remoteMenuContextId='';
 async function remoteApi(route,method='GET',body){
  if(!studioToken)throw Error('Bấm Kết nối host và nhập token trước.');
  const res=await fetch('/studio/api/'+route,{method,headers:{Authorization:'Bearer '+studioToken},body,cache:'no-store',redirect:'error'});
@@ -341,7 +341,7 @@ async function remoteLoad(list){
  }
  if(!pages.length)return;
  if(!requestedMenu&&!confirm('Mở '+pages.length+' menu từ host, thay project đang mở?'))return;
- change(()=>{project={pages,assets};pageIndex=0;selected=''});status('Đã đọc '+pages.length+' menu từ host.');
+ change(()=>{project={pages,assets};pageIndex=0;selected=''});remoteMenuContextId=ids.length===1?ids[0]:'';status('Đã đọc '+pages.length+' menu từ host.'+(remoteMenuContextId?' · đang chỉnh sửa '+remoteMenuContextId:''));
 }
 async function remoteSave(pages){
  const outputs=pages.map(p=>[p.id,yaml(p)]);
@@ -523,13 +523,22 @@ const templates=[
  ['Roulette ngang','7 ô, vạch giữa, animation preview',rouletteTemplate,'animation']
 ];
 function installTemplate(factory){
- const pages=factory();for(const p of pages)validate(p);
- const used=project.pages.map(p=>p.id),remap=new Map();
- for(const p of pages){let next=unique(p.id,used);remap.set(p.id,next);used.push(next)}
+ const pages=factory().map(copy);for(const p of pages)validate(p);
+ const targetIndex=remoteMenuContextId?project.pages.findIndex(p=>p.id===remoteMenuContextId):-1;
+ const used=project.pages.filter((p,i)=>i!==targetIndex).map(p=>p.id),remap=new Map();
+ if(targetIndex>=0)remap.set(pages[0].id,project.pages[targetIndex].id);
+ for(let i=0;i<pages.length;i++){
+  const p=pages[i];if(!remap.has(p.id)){const next=unique(p.id,used);remap.set(p.id,next);used.push(next)}
+ }
  for(const p of pages){p.id=remap.get(p.id);for(const e of p.items)if(e.actionType==='OPEN_MENU'&&remap.has(e.actionValue))e.actionValue=remap.get(e.actionValue)}
- if(project.pages.length+pages.length>100)throw Error('Project tối đa 100 trang');
- change(()=>{project.pages.push(...pages);pageIndex=project.pages.length-pages.length;selected='';preview=false});
- $('library').close();status('Đã thêm '+pages.length+' trang mẫu. Có thể chỉnh sửa hoặc lưu trực tiếp.');
+ if(project.pages.length+(targetIndex>=0?pages.length-1:pages.length)>100)throw Error('Project tối đa 100 trang');
+ change(()=>{
+  if(targetIndex>=0){project.pages[targetIndex]=pages[0];if(pages.length>1)project.pages.push(...pages.slice(1));pageIndex=targetIndex;}
+  else{project.pages.push(...pages);pageIndex=project.pages.length-pages.length;}
+  selected='';preview=false;
+ });
+ $('library').close();
+ status(targetIndex>=0?'Đã áp dụng mẫu vào menu '+remoteMenuContextId+' và thêm '+(pages.length-1)+' trang phụ. ID menu được giữ nguyên.':'Đã thêm '+pages.length+' trang mẫu vào project.');
 }
 const categoryFor=(name,cat)=>cat||({'Giáng Sinh':'event','Profile User':'rpg','Shop':'shop','Quest Journal':'rpg','Inventory':'rpg','Skill Tree':'rpg','Crafting':'rpg','Leaderboard':'social','Guild':'social','Battle Pass':'event','Teleport':'system','Settings':'system'})[name]||'system';
 const categoryLabel={shop:'Cửa hàng',rpg:'RPG',social:'Cộng đồng',event:'Sự kiện',system:'Hệ thống',animation:'Animation'};
