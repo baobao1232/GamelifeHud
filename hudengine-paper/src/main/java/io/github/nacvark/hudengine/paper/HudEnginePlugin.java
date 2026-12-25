@@ -431,7 +431,7 @@ public final class HudEnginePlugin extends JavaPlugin {
         }
 
         Path tempZip = packZip.resolveSibling(packZip.getFileName() + ".models.tmp");
-        Set<String> existing = new java.util.HashSet<>();
+        Set<String> existing = new HashSet<>();
         int added = 0;
         int skipped = 0;
         try {
@@ -455,7 +455,7 @@ public final class HudEnginePlugin extends JavaPlugin {
                 }
 
                 for (Path file : files) {
-                    String relative = assetsRoot.relativize(file).toString().replace('\\\\', '/');
+                    String relative = assetsRoot.relativize(file).toString().replace('\\', '/');
                     String name = "assets/" + relative;
                     if (name.startsWith("/") || name.contains("../") || name.contains("/..")) {
                         log.warn("Skipping unsafe item model asset path: " + name);
