@@ -221,7 +221,10 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
     }
 
     private String dialogFor(String id) {
-        String custom="shop-"+id;return dialogs.hasScreen(custom)?custom:DIALOG;
+        // A Studio screen may use the exact same ID as the shop catalog (e.g. shop-vip).
+        if (dialogs.hasScreen(id)) return id;
+        String legacy = "shop-" + id;
+        return dialogs.hasScreen(legacy) ? legacy : DIALOG;
     }
     private void refresh(Player player,Session session){
         dialogs.open(plugin,player,dialogFor(session.storeId),action->handleAction(player,action));
@@ -490,9 +493,11 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
      */
     private int screenSlotCount(String shopId) {
         Path screens = plugin.getDataFolder().toPath().resolve("screens");
-        Path custom = screens.resolve("shop-" + shopId + ".yml");
+        Path exact = screens.resolve(shopId + ".yml");
+        Path legacy = screens.resolve("shop-" + shopId + ".yml");
         Path fallback = screens.resolve(DIALOG + ".yml");
-        Path file = Files.isRegularFile(custom) ? custom : fallback;
+        Path file = Files.isRegularFile(exact) && !Files.isSymbolicLink(exact) ? exact
+                : Files.isRegularFile(legacy) && !Files.isSymbolicLink(legacy) ? legacy : fallback;
         if (!Files.isRegularFile(file) || Files.isSymbolicLink(file)) return DEFAULT_PAGE_SIZE;
 
         YamlConfiguration screen = YamlConfiguration.loadConfiguration(file.toFile());
