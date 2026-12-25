@@ -1,10 +1,10 @@
-# Item model asset import
+# Item model asset import and automatic registry
 
-Drop custom item-model resource-pack files into the server folder:
+Drop modern Minecraft item-model resource-pack files into:
 
 `plugins/GamelifeHUD/item-model-assets/assets/`
 
-The folder mirrors the root of a Minecraft resource pack. Run the normal pack build/reload command after adding or changing files; the compiler merges these files into the existing generated ZIP before it is published.
+The folder mirrors the resource-pack root. The plugin imports the files into the generated pack and automatically discovers every JSON item definition under `assets/<namespace>/items/**/*.json`. No manual registry entry is required.
 
 Example:
 
@@ -14,27 +14,28 @@ plugins/GamelifeHUD/
     └── assets/
         └── gamelife/
             ├── items/
-            │   └── ak47.json
+            │   ├── ak47.json
+            │   └── weapons/
+            │       └── m4.json
             ├── models/
             │   └── weapons/
-            │       └── ak47.json
+            │       ├── ak47.json
+            │       └── m4.json
             └── textures/
                 └── weapons/
-                    └── ak47.png
+                    ├── ak47.png
+                    └── m4.png
 ```
 
-For an entry registered as `gamelife:ak47`, Minecraft resolves the item definition from `assets/gamelife/items/ak47.json`. That definition can refer to the model `gamelife:weapons/ak47`, stored at `assets/gamelife/models/weapons/ak47.json`; texture references inside the model resolve under `assets/gamelife/textures/`.
+The plugin automatically registers:
 
-The importer only adds files that do not already exist in the generated pack. If a path collides with a HUD, Shop, or other generated asset, the generated file is kept and a warning is logged. Keep custom item assets in their own namespace (for example, `gamelife`) to avoid collisions.
+- `gamelife:ak47` in category `misc`
+- `gamelife:weapons/m4` in category `weapons`
 
-After import, register the item in `plugins/GamelifeHUD/item-models.yml`:
+The item definition's namespace and path become its registry ID and `item_model` value. The category is taken from the first subfolder under `items/`; definitions directly inside `items/` appear in `misc`.
 
-```yaml
-models:
-  gamelife:ak47:
-    category: weapons
-    material: IRON_HOE
-    item-model: gamelife:ak47
-```
+Auto-discovered entries use `PAPER` as the carrier item. The modern `item_model` component controls the displayed model. If you need another base material or category, add a matching ID under `models` in `plugins/GamelifeHUD/item-models.yml`; explicit entries override the auto-discovered defaults.
 
-Then use `/glui models reload` to refresh the in-game model registry. Rebuild/reload the resource pack as well whenever asset files change.
+After adding or changing files, run `/hudengine reload` to rebuild and publish the resource pack. Run `/glui models reload` to refresh the in-game registry (or use `/glui models` after a plugin restart).
+
+This system only handles modern `item_model` definitions. Existing legacy CustomModelData items are not scanned, rewritten, or migrated.
