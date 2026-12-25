@@ -19,6 +19,13 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.HashSet;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -70,6 +77,11 @@ public final class HudEnginePlugin extends JavaPlugin {
         }
         // The TTF rasteriser goes through AWT, which must not try to reach a display on a server.
         System.setProperty("java.awt.headless", "true");
+        try {
+            Files.createDirectories(dataFolder().resolve("item-model-assets").resolve("assets"));
+        } catch (IOException ex) {
+            getLogger().log(java.util.logging.Level.WARNING, "Could not create item-model-assets folder", ex);
+        }
 
         if (getConfig().getBoolean("starter-hud", true)) {
             StarterHud.installIfMissing(this, dataFolder(), log, messages);
@@ -379,6 +391,7 @@ public final class HudEnginePlugin extends JavaPlugin {
                     config.getInt("kong-healthbar.bar.ascent", 4),
                     getLogger());
         }
+        mergeItemModelAssets(staging);
 
         // Move into place only once the file is complete, so a web server can never hand a client
         // a half-written pack.
@@ -393,6 +406,82 @@ public final class HudEnginePlugin extends JavaPlugin {
         // platform-independent core, which has no business knowing about server languages.
         result.report().forEach(line -> log.info("  " + line));
         return result.pack();
+    }
+
+    /**
+     * Merges user-supplied item model resource-pack files into the single generated pack.
+     * The input folder mirrors the resource-pack root: item-model-assets/assets/...
+     * Existing generated entries always win, so this import cannot replace HUD or Shop assets.
+     */
+    private void mergeItemModelAssets(Path packZip) throws IOException {
+        Path inputRoot = dataFolder().resolve("item-model-assets");
+        Path assetsRoot = inputRoot.resolve("assets");
+        Files.createDirectories(assetsRoot);
+
+        List<Path> files;
+        try (var walk = Files.walk(assetsRoot)) {
+            files = walk.filter(Files::isRegularFile)
+                    .filter(path -> !Files.isSymbolicLink(path))
+                    .sorted()
+                    .toList();
+        }
+        if (files.isEmpty()) {
+            log.info("Item model assets: no files found in " + inputRoot);
+            return;
+        }
+
+        Path tempZip = packZip.resolveSibling(packZip.getFileName() + ".models.tmp");
+        Set<String> existing = new java.util.HashSet<>();
+        int added = 0;
+        int skipped = 0;
+        try {
+            try (ZipFile source = new ZipFile(packZip.toFile());
+                 OutputStream fileOut = Files.newOutputStream(tempZip);
+                 ZipOutputStream output = new ZipOutputStream(fileOut)) {
+                var entries = source.entries();
+                byte[] buffer = new byte[8192];
+                while (entries.hasMoreElements()) {
+                    ZipEntry entry = entries.nextElement();
+                    String name = entry.getName();
+                    existing.add(name);
+                    output.putNextEntry(new ZipEntry(name));
+                    if (!entry.isDirectory()) {
+                        try (InputStream input = source.getInputStream(entry)) {
+                            int read;
+                            while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+                        }
+                    }
+                    output.closeEntry();
+                }
+
+                for (Path file : files) {
+                    String relative = assetsRoot.relativize(file).toString().replace('\\\\', '/');
+                    String name = "assets/" + relative;
+                    if (name.startsWith("/") || name.contains("../") || name.contains("/..")) {
+                        log.warn("Skipping unsafe item model asset path: " + name);
+                        skipped++;
+                        continue;
+                    }
+                    if (!existing.add(name)) {
+                        log.warn("Item model asset conflicts with an existing pack file; keeping generated file: " + name);
+                        skipped++;
+                        continue;
+                    }
+                    output.putNextEntry(new ZipEntry(name));
+                    try (InputStream input = Files.newInputStream(file)) {
+                        int read;
+                        while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+                    }
+                    output.closeEntry();
+                    added++;
+                }
+            }
+            Files.move(tempZip, packZip, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(tempZip);
+        }
+        log.info("Item model assets: imported " + added + " file(s), skipped " + skipped
+                + " file(s) from " + inputRoot);
     }
 
     /**
