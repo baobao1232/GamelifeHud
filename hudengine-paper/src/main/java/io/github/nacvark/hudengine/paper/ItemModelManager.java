@@ -78,12 +78,12 @@ final class ItemModelManager implements Listener {
     }
 
     boolean handle(CommandSender sender, String[] args) {
-        if (args.length < 2 || !args[0].equalsIgnoreCase("models")) return false;
+        if (args.length < 1 || !args[0].equalsIgnoreCase("models")) return false;
         if (!sender.hasPermission("gamelifehud.models")) {
             sender.sendMessage(Component.text("Bạn không có quyền quản lý Item Models."));
             return true;
         }
-        if (args.length == 3 && args[1].equalsIgnoreCase("reload")) {
+        if (args.length == 2 && args[1].equalsIgnoreCase("reload")) {
             reload();
             sender.sendMessage(Component.text("Đã tải " + entries.size() + " item model."));
             return true;
@@ -92,7 +92,7 @@ final class ItemModelManager implements Listener {
             sender.sendMessage(Component.text("Lệnh này chỉ dành cho người chơi."));
             return true;
         }
-        String category = args.length >= 3 ? args[2].toLowerCase(Locale.ROOT) : "all";
+        String category = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "all";
         open(player, category);
         return true;
     }
