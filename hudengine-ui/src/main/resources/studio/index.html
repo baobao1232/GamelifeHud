@@ -343,7 +343,7 @@ async function remoteLoad(list){
  }
  if(!pages.length)return;
  if(!requestedMenu&&!confirm('Mở '+pages.length+' menu từ host, thay project đang mở?'))return;
- change(()=>{project={pages,assets};pageIndex=0;selected=''});remoteMenuContextId=ids.length===1?ids[0]:'';status('Đã đọc '+pages.length+' menu từ host.'+(remoteMenuContextId?' · đang chỉnh sửa '+remoteMenuContextId:''));
+ change(()=>{project={pages,assets};pageIndex=0;selected=''});remoteMenuContextId=requestedMenu|| (ids.length===1?ids[0]:'');status('Đã đọc '+pages.length+' menu từ host.'+(remoteMenuContextId?' · đang chỉnh sửa '+remoteMenuContextId:''));
 }
 async function remoteSave(pages){
  const outputs=pages.map(p=>[p.id,yaml(p)]);
