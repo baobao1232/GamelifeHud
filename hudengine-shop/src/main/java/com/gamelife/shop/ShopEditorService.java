@@ -74,8 +74,7 @@ final class ShopEditorService implements Listener {
                         .replaceFirst("(?m)^name: .*", "name: \"Cửa hàng " + shopId + "\"");
                 Files.createDirectories(file.getParent());
                 Files.writeString(file, sample, StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE_NEW);
-                reload.run();
-                player.sendMessage("§aĐã liên kết dữ liệu Shop với menu GLUI: " + shopId);
+                player.sendMessage("§aĐã khởi tạo dữ liệu Shop: " + shopId);
             } catch (Exception ex) {
                 player.sendMessage("§cKhông khởi tạo được dữ liệu Shop: " + ex.getMessage());
                 return;
@@ -85,6 +84,9 @@ final class ShopEditorService implements Listener {
             player.sendMessage("§cKhông tìm thấy Shop hoặc menu GLUI: " + shopId);
             return;
         }
+        // A catalog may have been created earlier by /glui create shop-<id>.
+        // Always reload so ShopService sees it even when the file already exists.
+        reload.run();
         EditorSession session = new EditorSession(shopId);
         sessions.put(player.getUniqueId(), session);
         openCatalog(player, session);
