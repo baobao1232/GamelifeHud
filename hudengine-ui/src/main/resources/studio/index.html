@@ -864,4 +864,9 @@ $('hudSave').onclick=()=>safe(async()=>{if(!remote||!studioToken)throw Error('Ká
 
 render();
 if(innerWidth>760)$('fit').click();
+const requestedMenuOnOpen=new URLSearchParams(location.search).get('menu');
+if(remote&&requestedMenuOnOpen){
+ if(hudMode)hudSwitch(false);
+ setTimeout(()=>safe(()=>remoteConnect()),0);
+}
 </script></body></html>
