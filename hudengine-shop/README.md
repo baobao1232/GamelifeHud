@@ -1,15 +1,49 @@
-# Shop V1 — GameLifeHUD
+# Shop — GameLifeHUD
 
-Shop chạy trong cùng JAR và cùng resource pack với HUD, Dialog Engine và KongHealthBar.
+Shop dùng chung HUDEngine Dialog/Studio. Có hai phần chỉnh sửa riêng nhưng nối với cùng một menu:
 
-**Cần cài Vault và một Economy provider** (ví dụ EssentialsX Economy) để giao dịch. Không bắt buộc lúc build; nếu thiếu, UI vẫn có thể mở nhưng nút mua/bán từ chối giao dịch.
+- **Studio trên trình duyệt:** thiết kế giao diện Dialog — khung, tiêu đề, vị trí/kích thước các ô vật phẩm, nút và phân trang.
+- **Editor trong Minecraft:** quản lý nội dung bán — thêm/thay/xóa ItemStack, tên hiển thị, giá mua và giá bán. Người chơi thường chỉ nhìn thấy Dialog đã thiết kế, không có công cụ quản trị.
 
-Lệnh: `/shop`, `/shop <id>`, `/shop list`, `/shop edit [id]`, `/shop create <id>`, `/shop reload`.
+## Cách thiết kế menu bằng Studio
 
-Chỉnh dữ liệu: `plugins/GamelifeHUD/shops/*.yml`. Tệp `general.yml` được tạo lần đầu, không ghi đè chỉnh sửa. Admin dùng `/shop edit [id]` để mở Shop Editor trong game: thêm vật phẩm từ tay chính, chọn danh mục, đổi vật phẩm, sửa tên, giá mua/bán hoặc xóa sản phẩm. Dữ liệu được lưu riêng trong file shop; layout Dialog/Studio không bị thay đổi. Vật phẩm Vanilla cũ vẫn được hỗ trợ; vật phẩm mới lưu cả ItemStack để giữ metadata. Giá 0 tắt giao dịch chiều tương ứng. Các giá đều phải hữu hạn, không âm; mua bán số lượng x1, x10 hoặc x64.
+1. Trong game chạy `/glui studio`. Console sẽ in đường dẫn tới `plugins/GamelifeHUD/studio/index.html`.
+2. Mở file `index.html` bằng Chrome hoặc Edge trên máy quản trị.
+3. Bấm **Kết nối host**, nhập Studio token được cấu hình trong `plugins/GamelifeHUD/config.yml`.
+4. Bấm **Đọc menu host**, chọn `hud-shop` (hoặc `shop-<id>` nếu đang chỉnh một shop riêng).
+5. Trên canvas, chọn các thành phần **Ô vật phẩm (ITEM_SLOT)** để di chuyển/đổi kích thước. Có thể thêm hoặc xóa ô vật phẩm.
+6. Mỗi ô bán hàng phải giữ Action ID theo thứ tự liên tục: `row-0`, `row-1`, `row-2`... và phần Nội dung phải là placeholder tương ứng: `{shop_row0}`, `{shop_row1}`, `{shop_row2}`...
+7. Bấm **Apply & Publish** để lưu menu và cập nhật resource pack. Nếu Studio đang dùng chế độ lưu thư mục trực tiếp, bấm **Lưu tất cả**, sau đó vào game chạy `/glui publish`.
+8. Chạy `/shop reload` để Shop đọc lại số ô ITEM_SLOT và dữ liệu mới. Số ô ITEM_SLOT quyết định số sản phẩm hiển thị trên mỗi trang (tối đa 45).
 
-Drawn Dialog: `plugins/GamelifeHUD/drawn/gamelifeshop/main/dialog.yml`, mở Studio bằng `/de edit gamelifeshop:main`. Bản V1 đi kèm trang `dialogs.json` prebuilt tối giản để sử dụng được ngay, dùng các placeholder `{shop_*}` và sự kiện click `[gshop] ...`; thiết kế lại trong Studio sẽ tạo đồ họa pack riêng cho Dialog này và GameLifeHUD sẽ gộp chung. Tránh xóa các nút action hoặc đổi placeholder khi sửa Studio.
+**Quan trọng:** Không đổi Action ID `row-N` hoặc placeholder `{shop_rowN}` của ô bán hàng. Có thể tự do thay đổi vị trí, kích thước, màu nền, màu chữ và các thành phần trang trí khác. Mỗi shop riêng dùng màn hình `screens/shop-<id>.yml`; nếu không có màn hình riêng, shop dùng `screens/hud-shop.yml`.
 
-Các giao dịch được kiểm tra quyền, giá, tiền, chỗ trống và vật phẩm trên server; kiểm tra chống click trùng và có thử rollback khi Economy không nhận giao dịch. Economy API của bên thứ ba không bảo đảm giao dịch hai hệ thống là atomic, vì vậy cần chạy thử trên server staging trước khi bật cho người chơi thực.
+## Cách quản lý vật phẩm trong game
 
-Người chơi vẫn dùng Drawn Dialog làm giao diện shop; Inventory GUI chỉ xuất hiện trong chế độ quản lý dành cho admin. Không dùng GLCanvas, DialogEngine.jar riêng hay resource pack thứ hai.
+1. Đảm bảo tài khoản có quyền `gamelifeshop.admin` (mặc định OP).
+2. Chạy `/shop edit general` hoặc `/shop edit <id>`.
+3. Cầm vật phẩm muốn thêm ở tay chính, mở danh sách và bấm **Thêm vật phẩm từ tay chính**.
+4. Chọn sản phẩm để mở bảng chi tiết:
+   - Đổi tên hiển thị.
+   - Đổi giá mua; nhập `0` để tắt chiều mua.
+   - Đổi giá bán; nhập `0` để tắt chiều bán.
+   - Thay vật phẩm bằng món đang cầm ở tay chính.
+   - Xóa sản phẩm.
+5. Đổi danh mục bằng nút danh mục; dùng mũi tên để xem các trang tiếp theo. Danh sách sản phẩm được sắp theo ID để thứ tự trong Editor và Dialog nhất quán.
+6. Đóng Editor. Nội dung được lưu vào `plugins/GamelifeHUD/shops/<id>.yml`; không ghi đè layout Studio.
+
+Người chơi mở shop bằng `/shop` hoặc `/shop <id>`. Mỗi ô ITEM_SLOT hiển thị một sản phẩm theo thứ tự danh sách của danh mục đang chọn; nhấn ô để chọn sản phẩm, sau đó dùng nút MUA/BÁN và số lượng.
+
+## Lệnh
+
+- `/shop` — mở shop `general`.
+- `/shop <id>` — mở shop theo ID.
+- `/shop list` — liệt kê shop.
+- `/shop edit [id]` — mở Editor quản lý nội dung trong game.
+- `/shop create <id>` — tạo shop và màn hình Studio mẫu.
+- `/shop reload` — tải lại catalog và số lượng ITEM_SLOT.
+- `/shop economy <id> <vault|playerpoints|excellenteconomy> [currency]` — đổi nguồn tiền.
+
+## Economy và an toàn giao dịch
+
+Cần Vault cùng một Economy provider (ví dụ EssentialsX Economy), hoặc PlayerPoints/ExcellentEconomy tương ứng. Thiếu provider thì Dialog vẫn có thể mở nhưng giao dịch bị từ chối. Giao dịch được kiểm tra quyền, giá, số dư, chỗ trống và vật phẩm trên server; có chống click trùng và thử rollback khi Economy từ chối giao dịch. API Economy bên thứ ba không bảo đảm giao dịch hai hệ thống là atomic, vì vậy hãy thử trên server staging trước khi mở cho người chơi thực.
