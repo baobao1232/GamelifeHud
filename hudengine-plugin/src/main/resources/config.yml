@@ -226,6 +226,8 @@ resource-pack:
 # Studio page is public; all file and publish APIs require a separate admin token.
 # HTTP is unencrypted. Prefer HTTPS reverse proxy; explicitly opt in if using raw HTTP.
 studio:
+  # URL công khai của trang Studio; /glui edit <id> sẽ thêm ?menu=<id>.
+  url: "http://185.207.166.56:12000/studio/"
   enabled: false
   allow-insecure-http: false
   # Generated automatically on first startup; never share this token.
