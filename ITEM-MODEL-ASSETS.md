@@ -36,6 +36,6 @@ The item definition's namespace and path become its registry ID and `item_model`
 
 Auto-discovered entries use `PAPER` as the carrier item. The modern `item_model` component controls the displayed model. If you need another base material or category, add a matching ID under `models` in `plugins/GamelifeHUD/item-models.yml`; explicit entries override the auto-discovered defaults.
 
-After adding or changing files, run `/hudengine reload` to rebuild and publish the resource pack. Run `/glui models reload` to refresh the in-game registry (or use `/glui models` after a plugin restart).
+After adding or changing files, run `/hudengine reload` to rebuild and publish the resource pack. The in-game registry refreshes automatically as part of `/hudengine reload`; no separate registry command is needed.
 
 This system only handles modern `item_model` definitions. Existing legacy CustomModelData items are not scanned, rewritten, or migrated.
