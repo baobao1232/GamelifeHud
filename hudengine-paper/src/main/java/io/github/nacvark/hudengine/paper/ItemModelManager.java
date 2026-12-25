@@ -121,7 +121,7 @@ final class ItemModelManager implements Listener {
         List<String> categories = new ArrayList<>();
         categories.add("all");
         entries.values().stream().map(ModelEntry::category).distinct().sorted()
-                .filter(value -> !value.equals("all")).limit(8).forEach(categories::add);
+                .filter(value -> !value.equals("all")).limit(7).forEach(categories::add);
         for (int i = 0; i < categories.size(); i++) {
             ItemStack button = new ItemStack(i == 0 ? Material.COMPASS : Material.CHEST);
             ItemMeta buttonMeta = button.getItemMeta();
@@ -140,7 +140,7 @@ final class ItemModelManager implements Listener {
                 Component.text("§8Dùng /glui models reload sau khi sửa file")
         ));
         info.setItemMeta(infoMeta);
-        inventory.setItem(49, info);
+        inventory.setItem(53, info);
         openCategory.put(player, category);
         player.openInventory(inventory);
     }
