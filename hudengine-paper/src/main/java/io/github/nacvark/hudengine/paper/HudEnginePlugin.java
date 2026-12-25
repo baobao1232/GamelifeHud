@@ -392,6 +392,7 @@ public final class HudEnginePlugin extends JavaPlugin {
                     getLogger());
         }
         mergeItemModelAssets(staging);
+        if (itemModels != null) itemModels.reload();
 
         // Move into place only once the file is complete, so a web server can never hand a client
         // a half-written pack.
