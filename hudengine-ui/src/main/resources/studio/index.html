@@ -322,7 +322,9 @@ async function remoteLoad(list){
  if(hudMode)return remoteLoadHud(list);
  list=list||await (await remoteApi('menus')).json();
  if(!list.length){status('Host chưa có menu');return}
- const id=await remoteChooseId('menu',list);
+ const requestedMenu=new URLSearchParams(location.search).get('menu');
+ if(requestedMenu&&!list.includes(requestedMenu))throw Error('Menu '+requestedMenu+' không tồn tại trên host');
+ const id=requestedMenu||await remoteChooseId('menu',list);
  if(!id)return;
  const ids=id==='*'?list:[id];
  if(ids.some(i=>!list.includes(i))||ids.length>100)throw Error('ID sai hoặc quá 100 menu');
@@ -338,7 +340,7 @@ async function remoteLoad(list){
   }
  }
  if(!pages.length)return;
- if(!confirm('Mở '+pages.length+' menu từ host, thay project đang mở?'))return;
+ if(!requestedMenu&&!confirm('Mở '+pages.length+' menu từ host, thay project đang mở?'))return;
  change(()=>{project={pages,assets};pageIndex=0;selected=''});status('Đã đọc '+pages.length+' menu từ host.');
 }
 async function remoteSave(pages){
