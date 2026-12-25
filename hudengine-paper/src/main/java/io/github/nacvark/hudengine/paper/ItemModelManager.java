@@ -54,7 +54,7 @@ final class ItemModelManager implements Listener {
         if (!file.exists()) {
             try {
                 plugin.getDataFolder().mkdirs();
-                file.createNewFile();
+                plugin.saveResource("item-models.yml", false);
             } catch (Exception ex) {
                 plugin.getLogger().warning("Cannot create item-models.yml: " + ex.getMessage());
                 return;
