@@ -318,6 +318,7 @@ final class ShopEditorService implements Listener {
             ItemMeta meta = item.getItemMeta();
             List<net.kyori.adventure.text.Component> lore = new ArrayList<>();
             lore.add(net.kyori.adventure.text.Component.text("§7ID: " + id));
+            lore.add(net.kyori.adventure.text.Component.text("§bStudio slot: " + config.getInt(path + ".slot", start + i)));
             lore.add(net.kyori.adventure.text.Component.text("§aMua: " + config.getDouble(path + ".buy-price", 0)));
             lore.add(net.kyori.adventure.text.Component.text("§eBán: " + config.getDouble(path + ".sell-price", 0)));
             meta.lore(lore);
