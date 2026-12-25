@@ -49,6 +49,7 @@ public final class HudEnginePlugin extends JavaPlugin {
     private PackDelivery delivery;
     private vn.gamelife.ui.GamelifeUI canvasUI;
     private ShopService shopService;
+    private ItemModelManager itemModels;
     private MobBarService mobBarService;
     private HealthBarService kongHealthBars;
     private HudPackCompiler.MobBars lastMobBars;
@@ -79,6 +80,13 @@ public final class HudEnginePlugin extends JavaPlugin {
         registerCommand();
         canvasUI = new vn.gamelife.ui.GamelifeUI(this, () -> {reload();return lastReloadSuccessful;});
         try { canvasUI.start(); } catch(java.io.IOException ex) { getLogger().log(java.util.logging.Level.SEVERE,"Canvas UI startup failed",ex); return; }
+        itemModels = new ItemModelManager(this);
+        itemModels.start();
+        var gluiCommand = getCommand("glui");
+        if (gluiCommand != null) gluiCommand.setExecutor((sender, command, label, args) -> {
+            if (itemModels.handle(sender, args)) return true;
+            return canvasUI.onCommand(sender, command, label, args);
+        });
         shopService = new ShopService(this,canvasUI);
         shopService.start();
 
