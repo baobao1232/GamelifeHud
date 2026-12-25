@@ -78,7 +78,27 @@ public final class MenuManager implements org.bukkit.event.Listener {
             }
             default -> throw new IllegalArgumentException("Template: blank, dialog, grid, list, profile");
         }
+        // GLUI IDs prefixed with "shop-" also own a Shop catalog with the same ID.
+        // Studio controls the screen; Shop Editor controls the catalog contents.
+        if (name.startsWith("shop-")) createShopCatalog(name);
         button(c,"exit",270,153,81,18,"Đóng","CLOSE","");save(name,c,true);
+    }
+    private void createShopCatalog(String shopId)throws Exception{
+        Path shops=root.getParent().resolve("shops");
+        Files.createDirectories(shops);
+        Path target=shops.resolve(shopId+".yml");
+        if(Files.exists(target)){
+            if(!Files.isRegularFile(target)||Files.isSymbolicLink(target))
+                throw new IOException("Đường dẫn Shop không hợp lệ: "+target.getFileName());
+            return;
+        }
+        try(InputStream input=plugin.owner().getResource("shops/general.yml")){
+            if(input==null)throw new IOException("Thiếu mẫu shops/general.yml trong plugin");
+            String sample=new String(input.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8)
+                    .replaceFirst("(?m)^id: general$","id: "+shopId)
+                    .replaceFirst("(?m)^name: .*","name: \"Cửa hàng "+shopId+"\"");
+            Files.writeString(target,sample,java.nio.charset.StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
+        }
     }
     private record Pending(String menu,String control,long expires){}
     private final Map<UUID,Map<String,String>> states=new HashMap<>();
