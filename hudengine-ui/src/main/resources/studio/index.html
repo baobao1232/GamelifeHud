@@ -524,22 +524,22 @@ const templates=[
  ['Quà đăng nhập','Lịch nhận quà bảy ngày',dailyMenu,'event'],
  ['Roulette ngang','7 ô, vạch giữa, animation preview',rouletteTemplate,'animation']
 ];
-function installTemplate(factory){
+async function installTemplate(factory){
  const pages=factory().map(copy);for(const p of pages)validate(p);
  const template=pages[0];
- // Host editing is strictly single-page: a template replaces the page currently open.
- // Never append template pages while connected to the hosted Studio.
- const requestedMenuId=new URLSearchParams(location.search).get('menu');
- const hostedMenuEdit=remote&&project.pages.length>0&&(!!requestedMenuId||!!remoteMenuContextId||!!studioToken);
- if(hostedMenuEdit){
+ // Hosted Studio edits one menu at a time: replace the loaded page in-place.
+ // Do not depend on URL/token flags that can be absent after a reconnect.
+ if(remote&&project.pages.length>0){
   const targetIndex=pageIndex;
-  const targetId=requestedMenuId||remoteMenuContextId||current().id;
+  const targetId=current().id;
+  if(!targetId)throw Error('Không xác định được ID menu đang chỉnh sửa.');
   template.id=targetId;
   for(const e of template.items)if(e.actionType==='OPEN_MENU'&&e.actionValue===pages[0].id)e.actionValue=targetId;
   change(()=>{project.pages.splice(targetIndex,1,template);pageIndex=targetIndex;selected='';preview=false;});
   remoteMenuContextId=targetId;
   $('library').close();
-  status('Đã ghi đè nội dung mẫu lên menu '+targetId+'. Không tạo trang mới.');
+  await remoteSave([template]);
+  status('Đã ghi đè và lưu mẫu vào menu '+targetId+'. Không tạo trang mới.');
   return;
  }
  // Local, disconnected projects retain the normal add-template workflow.
@@ -603,9 +603,8 @@ function libraryRender(){
  stopRoulette();galleryObserver?.disconnect();
  galleryObserver=typeof ResizeObserver==='function'?new ResizeObserver(entries=>{for(const e of entries)e.target._fit?.()}):null;
  const area=$('libraryGrid');area.replaceChildren();const query=$('templateSearch').value.toLocaleLowerCase('vi').trim();let count=0;
- const requestedMenuId=new URLSearchParams(location.search).get('menu');
- const editingMenu=!!(remote&&project.pages.length&&(requestedMenuId||remoteMenuContextId||studioToken));
- const editingMenuId=editingMenu?(requestedMenuId||remoteMenuContextId||current().id):'';
+ const editingMenu=!!(remote&&project.pages.length);
+ const editingMenuId=editingMenu?current().id:'';
  $('library').querySelector('.library-header p').textContent=editingMenu?'Chọn mẫu để GHI ĐÈ trang đang mở ('+editingMenuId+'). Không tạo trang mới.':'Chọn mẫu, xem trước rồi thêm vào project hiện tại.';
  for(const [name,description,factory,cat] of templates){
   const category=categoryFor(name,cat);if(libraryCategory!=='all'&&libraryCategory!==category)continue;
