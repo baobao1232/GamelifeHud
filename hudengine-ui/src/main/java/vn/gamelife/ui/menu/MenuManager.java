@@ -52,7 +52,9 @@ public final class MenuManager implements org.bukkit.event.Listener {
         element(c,name,"TEXT_BUTTON",x,y,w,h,3,text,"#ffdf80");c.set("elements."+name+".action",name);c.set("actions."+name+".type",type);c.set("actions."+name+".value",value);
     }
     private void create(String name,String template)throws Exception{
-        id(name);YamlConfiguration c=new YamlConfiguration();c.set("id",name);c.set("width",360);c.set("height",180);
+        id(name);
+        if(Files.exists(file(name)))throw new IllegalArgumentException("Menu đã tồn tại");
+        YamlConfiguration c=new YamlConfiguration();c.set("id",name);c.set("width",360);c.set("height",180);
         element(c,"frame","PANEL",0,0,360,180,0,"","#241e19");
         switch(template.toLowerCase(Locale.ROOT)){
             case "blank" -> {}
