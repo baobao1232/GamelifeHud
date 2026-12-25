@@ -66,8 +66,7 @@ final class ShopEditorService implements Listener {
             return;
         }
         Path file = shopFile(shopId);
-        Path screen = plugin.getDataFolder().toPath().resolve("screens").resolve(shopId + ".yml");
-        if (!Files.exists(file) && Files.isRegularFile(screen) && !Files.isSymbolicLink(screen)) {
+        if (!Files.exists(file)) {
             try (var input = plugin.getResource("shops/general.yml")) {
                 if (input == null) throw new IOException("Thiếu mẫu shops/general.yml");
                 String sample = new String(input.readAllBytes(), StandardCharsets.UTF_8)
