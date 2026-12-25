@@ -1,0 +1,16 @@
+# GameLifeHUD Item Model Registry
+#
+# Uses Minecraft's modern item_model component (Paper 1.21.4+).
+# Add entries under models. The value of item-model must match a model
+# identifier supplied by your server resource pack.
+#
+# Example:
+# models:
+#   gamelife:ak47:
+#     category: weapons
+#     material: IRON_HOE
+#     item-model: gamelife:weapons/ak47
+#
+# Open with /glui models. Use /glui models reload after editing this file.
+# This registry is separate from legacy CustomModelData items.
+models: {}
