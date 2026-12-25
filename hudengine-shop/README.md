@@ -9,11 +9,11 @@ Shop dùng chung HUDEngine Dialog/Studio. Có hai phần chỉnh sửa riêng nh
 
 1. Trong game chạy `/glui studio`. Console sẽ in đường dẫn tới `plugins/GamelifeHUD/studio/index.html`.
 2. Mở file `index.html` bằng Chrome hoặc Edge trên máy quản trị.
-3. Bấm **Kết nối host**, nhập Studio token được cấu hình trong `plugins/GamelifeHUD/config.yml`.
-4. Bấm **Đọc menu host**, chọn `hud-shop` (hoặc `shop-<id>` nếu đang chỉnh một shop riêng).
+3. **Nếu mở file trực tiếp (file://):** bấm **Kết nối thư mục**, chọn thư mục dữ liệu `plugins/GamelifeHUD`, mở menu **Project → Đọc menu YAML từ thư mục**, nhập `hud-shop` hoặc `shop-<id>`. Nút này đọc trực tiếp file `screens/<id>.yml` để nạp layout hiện có.
+4. **Nếu mở Studio qua HTTP/HTTPS:** bấm **Kết nối host**, nhập Studio token trong `plugins/GamelifeHUD/config.yml`, rồi bấm **Đọc menu host** và chọn `hud-shop` hoặc `shop-<id>`.
 5. Trên canvas, chọn các thành phần **Ô vật phẩm (ITEM_SLOT)** để di chuyển/đổi kích thước. Có thể thêm hoặc xóa ô vật phẩm.
 6. Mỗi ô bán hàng phải giữ Action ID theo thứ tự liên tục: `row-0`, `row-1`, `row-2`... và phần Nội dung phải là placeholder tương ứng: `{shop_row0}`, `{shop_row1}`, `{shop_row2}`...
-7. Bấm **Apply & Publish** để lưu menu và cập nhật resource pack. Nếu Studio đang dùng chế độ lưu thư mục trực tiếp, bấm **Lưu tất cả**, sau đó vào game chạy `/glui publish`.
+7. **Chế độ file://:** bấm **Lưu trang hiện tại** hoặc **Lưu tất cả** để ghi vào thư mục plugin đã chọn, sau đó vào game chạy `/glui publish`. **Chế độ HTTP/HTTPS:** bấm **Apply & Publish** để lưu menu và cập nhật resource pack.
 8. Chạy `/shop reload` để Shop đọc lại số ô ITEM_SLOT và dữ liệu mới. Số ô ITEM_SLOT quyết định số sản phẩm hiển thị trên mỗi trang (tối đa 45).
 
 **Quan trọng:** Không đổi Action ID `row-N` hoặc placeholder `{shop_rowN}` của ô bán hàng. Có thể tự do thay đổi vị trí, kích thước, màu nền, màu chữ và các thành phần trang trí khác. Mỗi shop riêng dùng màn hình `screens/shop-<id>.yml`; nếu không có màn hình riêng, shop dùng `screens/hud-shop.yml`.

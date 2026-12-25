@@ -85,7 +85,7 @@ body.hide-left main{grid-template-columns:0 minmax(0,1fr) var(--right,318px)}bod
 .hud-compass{background:#101923dd;border:1px solid #8ea5c2;border-radius:4px;color:#eaf2ff}
 </style></head><body><header><div class="brand"><div class="brand-mark">GL</div><div><b>GamelifeHUD Studio</b><small id="modeLabel">Thiết kế giao diện Minecraft</small></div></div>
 <div class="toolbar-group"><button id="chooseFolder">Kết nối thư mục</button><button id="remoteLoad" hidden>Đọc menu host</button><button id="publish">Lưu tất cả</button><button id="remoteApply" class="primary" hidden>Apply &amp; Publish</button><button id="remoteTest" hidden>Test in Game</button>
-<details class="menu-pop"><summary>Project ▾</summary><div class="menu-body"><button id="openProject">Mở project JSON</button><button id="saveProject">Tải project JSON</button><button id="export">Lưu trang hiện tại</button><button id="remoteLogout" hidden>Ngắt kết nối host</button></div></details><input type="file" id="file" accept=".json,application/json"></div></header>
+<details class="menu-pop"><summary>Project ▾</summary><div class="menu-body"><button id="openProject">Mở project JSON</button><button id="saveProject">Tải project JSON</button><button id="loadScreenYaml">Đọc menu YAML từ thư mục</button><button id="export">Lưu trang hiện tại</button><button id="remoteLogout" hidden>Ngắt kết nối host</button></div></details><input type="file" id="file" accept=".json,application/json"></div></header>
 <nav><div class="toolbar-group"><button id="undo" title="Ctrl+Z">↶ Hoàn tác</button><button id="redo" title="Ctrl+Y">↷ Làm lại</button><button id="preview">▶ Preview</button><button id="template">Thư viện mẫu</button><button id="hudEditorButton">HUD Editor</button></div><div class="toolbar-group"><span>Canvas</span><input id="sizew" aria-label="Chiều rộng canvas" type="number" min="1" max="360"><span>×</span><input id="sizeh" aria-label="Chiều cao canvas" type="number" min="1" max="216"><span class="hud-mode-only">Mô phỏng GUI Scale</span><select id="hudGuiScale" class="hud-mode-only" title="Chỉ mô phỏng kích thước GUI trong preview; không khóa độ phân giải client"><option value="1">1×</option><option value="2" selected>2×</option><option value="3">3×</option><option value="4">4×</option></select><span>Zoom</span><select id="zoom"><option value="0.35">35%</option><option value="0.5">50%</option><option value="0.65">65%</option><option value="0.75">75%</option><option value="0.85">85%</option><option value="1" selected>100%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option><option value="2.5">250%</option><option value="3">300%</option><option value="4">400%</option></select><button id="fit">Vừa khung</button><span>Snap</span><select id="snap"><option>1</option><option>3</option><option selected>9</option><option>18</option></select><button id="grid">Lưới</button></div><div class="toolbar-group"><button id="toggleLeft" aria-pressed="false">Layers</button><button id="toggleRight" aria-pressed="false">Thuộc tính</button></div></nav>
 <main><aside id="leftPanel"><div class="panel-head">Explorer</div><div class="panel-tabs" id="leftTabs"><button data-tab="elements" class="active">Trang &amp; Layers</button><button data-tab="images">Tài nguyên</button></div><div class="panel-scroll">
 <div class="hud-mode-only" id="hudExplorer"><h3>HUD đang chỉnh sửa</h3><select id="hudSelect"></select><div class="hud-toolbar"><button id="hudReload">Tải lại</button><button id="hudNew">+ HUD mới</button></div>
@@ -187,7 +187,76 @@ $('dup').onclick=()=>{if(chosen())change(()=>{let p=current(),e=copy(chosen());e
 $('remove').onclick=()=>{if(chosen())change(()=>{current().items=current().items.filter(e=>e.id!==selected);selected=''})};
 for(let k of kinds){let b=document.createElement('button');b.textContent=({PANEL:'Khung nền',IMAGE:'Hình ảnh',TEXT:'Văn bản',BUTTON:'Nút bấm',TEXT_BUTTON:'Nút chữ',PROGRESS:'Tiến độ',DROPDOWN:'Dropdown',SWITCH:'Công tắc',CHECKBOX:'Checkbox',SLIDER:'Slider +/-',NUMBER_INPUT:'Số lượng',RADIO_GROUP:'Radio',TAB_VIEW:'Tab',ITEM_SLOT:'Ô vật phẩm',IMAGE_BUTTON:'Nút ảnh',PAGINATION:'Phân trang',TEXT_INPUT:'Nhập chữ',SEARCH_BOX:'Tìm kiếm'})[k];b.title=k;b.onclick=()=>add(k);$('palette').append(b)}
 $('importImages').onclick=()=>$('images').click();$('images').onchange=ev=>safe(async()=>{mark();for(let f of ev.target.files){if(f.type!=='image/png'||f.size>8*1024*1024)throw Error('Chỉ nhận PNG tối đa 8MB');let name='studio/'+f.name.toLowerCase().replace(/[^a-z0-9_.-]/g,'_');if(name.includes('..'))throw Error('Tên ảnh lỗi');let url=await new Promise((resolve,reject)=>{let r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(f)});let img=new Image();img.src=url;await img.decode();if(img.width>2048||img.height>2048)throw Error('Ảnh tối đa 2048px');project.assets[name]=url}render();ev.target.value=''});
-$('saveProject').onclick=()=>download('gamelifeui-project.json',JSON.stringify(project,null,2));$('openProject').onclick=()=>$('file').click();$('file').onchange=ev=>safe(async()=>{let v=JSON.parse(await ev.target.files[0].text());if(!v.pages&&Array.isArray(v.items))v={pages:[{id:v.name,width:360,height:180,items:v.items}],assets:{}};if(!Array.isArray(v.pages)||!v.pages.length||v.pages.length>100)throw Error('Project lỗi');v.assets=v.assets||{};let pageIds=new Set();for(let p of v.pages){p.items=p.items.map(normalize);validate(p);if(pageIds.has(p.id))throw Error('ID trang trùng');pageIds.add(p.id)}for(let [k,val] of Object.entries(v.assets))if(!/^(?:[a-z0-9_-]+\/)*[a-z0-9_.-]+\.png$/.test(k)||k.includes('..')||typeof val!=='string'||!val.startsWith('data:image/png;base64,'))throw Error('Asset lỗi');change(()=>{project=v;pageIndex=0;selected=''});ev.target.value=''});
+$('saveProject').onclick=()=>download('gamelifeui-project.json',JSON.stringify(project,null,2));
+function studioYamlValue(raw){
+ const value=String(raw??'').trim();
+ if(!value)return '';
+ if((value.startsWith('"')&&value.endsWith('"'))||(value.startsWith("'")&&value.endsWith("'"))){
+  try{return JSON.parse(value)}catch(e){return value.slice(1,-1).replace(/''/g,"'")}
+ }
+ if(value==='true')return true;if(value==='false')return false;
+ if(/^-?\\d+(?:\\.\\d+)?$/.test(value))return Number(value);
+ return value.replace(/\\s+#.*$/,'').trim();
+}
+function parseStudioScreenYaml(source){
+ const page={id:'',width:360,height:180,items:[]},actions={};
+ let section='',element=null,action=null;
+ for(const line of String(source).split(/\\r?\\n/)){
+  if(!line.trim()||line.trim().startsWith('#'))continue;
+  const indent=(line.match(/^ */)||[''])[0].length;
+  const match=line.trim().match(/^([A-Za-z0-9_-]+):(?:\\s*(.*))?$/);
+  if(!match)continue;
+  const key=match[1],raw=match[2]||'';
+  if(indent===0){
+   element=null;action=null;
+   if(['id','width','height'].includes(key))page[key]=studioYamlValue(raw);
+   else if(key==='elements'||key==='actions')section=key;
+   else section='';
+  }else if(section==='elements'&&indent===2&&!raw){
+   element={id:key};page.items.push(element);
+  }else if(section==='elements'&&indent===4&&element){
+   element[key]=studioYamlValue(raw);
+  }else if(section==='actions'&&indent===2&&!raw){
+   action=key;actions[action]={};
+  }else if(section==='actions'&&indent===4&&action){
+   actions[action][key]=studioYamlValue(raw);
+  }
+ }
+ for(const item of page.items){
+  if(!item.action)continue;
+  const definition=actions[item.action];
+  item.actionType=definition?.type||'API_EVENT';
+  item.actionValue=definition?.value??item.action;
+ }
+ page.items=page.items.map(normalize);
+ return page;
+}
+async function studioReadAsset(root,path){
+ const parts=String(path).split('/').filter(Boolean);
+ let dir=await root.getDirectoryHandle('dialog-engine');
+ for(const part of parts.slice(0,-1))dir=await dir.getDirectoryHandle(part);
+ const file=await (await dir.getFileHandle(parts.at(-1))).getFile();
+ return await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file)});
+}
+$('loadScreenYaml').onclick=()=>safe(async()=>{
+ const root=await ensureFolder();
+ const suggested=current()?.id||'hud-shop';
+ const id=prompt('ID menu trong screens/ cần mở:',suggested);
+ if(!id)return;
+ if(!validId(id))throw Error('ID menu không hợp lệ.');
+ const screens=await root.getDirectoryHandle('screens');
+ const file=await (await screens.getFileHandle(id+'.yml')).getFile();
+ const page=parseStudioScreenYaml(await file.text());
+ if(page.id!==id)throw Error('ID trong YAML không khớp tên file.');
+ validate(page);
+ const assets={};
+ for(const item of page.items)if(item.image&&!assets[item.image]){
+  try{assets[item.image]=await studioReadAsset(root,item.image)}catch(e){}
+ }
+ change(()=>{project={pages:[page],assets};pageIndex=0;selected=page.items[0]?.id||''});
+ status('Đã đọc screens/'+id+'.yml vào Studio. Chỉnh layout rồi bấm Lưu trang hiện tại hoặc Lưu tất cả.');
+});
+$('openProject').onclick=()=>$('file').click();$('file').onchange=ev=>safe(async()=>{let v=JSON.parse(await ev.target.files[0].text());if(!v.pages&&Array.isArray(v.items))v={pages:[{id:v.name,width:360,height:180,items:v.items}],assets:{}};if(!Array.isArray(v.pages)||!v.pages.length||v.pages.length>100)throw Error('Project lỗi');v.assets=v.assets||{};let pageIds=new Set();for(let p of v.pages){p.items=p.items.map(normalize);validate(p);if(pageIds.has(p.id))throw Error('ID trang trùng');pageIds.add(p.id)}for(let [k,val] of Object.entries(v.assets))if(!/^(?:[a-z0-9_-]+\/)*[a-z0-9_.-]+\.png$/.test(k)||k.includes('..')||typeof val!=='string'||!val.startsWith('data:image/png;base64,'))throw Error('Asset lỗi');change(()=>{project=v;pageIndex=0;selected=''});ev.target.value=''});
 const remote=location.protocol==='http:'||location.protocol==='https:';
 let studioToken='';
 async function remoteApi(route,method='GET',body){
