@@ -1,5 +1,5 @@
 name: GamelifeHUD
-version: '1.0.7'
+version: '1.0.8'
 main: io.github.nacvark.hudengine.paper.HudEnginePlugin
 api-version: '1.21.8'
 authors: [Gamelife Studio]
