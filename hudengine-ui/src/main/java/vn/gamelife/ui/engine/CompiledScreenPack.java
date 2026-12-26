@@ -36,6 +36,7 @@ public final class CompiledScreenPack {
                 write(zip,"pack.mcmeta","{\"pack\":{\"pack_format\":64,\"description\":\"GamelifeUI compiled screens\"}}".getBytes(StandardCharsets.UTF_8));
                 DialogPack.writeAssets(assets,zip);
                 RuntimeGlyphs.write(zip);
+                writeItemFonts(zip,itemGlyphs);
                 try(var files=Files.list(screens)){
                     for(Path path:files.filter(p->p.getFileName().toString().endsWith(".yml")).sorted().toList()){
                         Screen screen=vn.gamelife.ui.api.ScreenLoader.load(path.toFile());
@@ -74,14 +75,6 @@ public final class CompiledScreenPack {
                             json.append('"');
                         }
                         json.append("]},{\"type\":\"space\",\"advances\":{\"").append((char)BACK).append("\":-1}}");
-                        // Each shop item gets its own non-overlapping glyph provider.
-                        // Missing item icons must not be baked into or replace the canvas.
-                        for(var icon:itemGlyphs.entrySet()){
-                            json.append(",{\"type\":\"bitmap\",\"file\":\"minecraft:item/")
-                                .append(icon.getKey().toLowerCase(Locale.ROOT))
-                                .append("\",\"height\":9,\"ascent\":7,\"chars\":[\"")
-                                .append(icon.getValue()).append("\"]}");
-                        }
                         json.append("]}");
                         write(zip,"assets/gamelifeui/font/compiled/"+name+".json",json.toString().getBytes(StandardCharsets.UTF_8));
                         result.put(screen.id(),new Compiled(screen,cols,rows,"compiled/"+name,hash,itemGlyphs));
@@ -124,12 +117,19 @@ public final class CompiledScreenPack {
             }
         }
         Map<String,Character> result=new LinkedHashMap<>();
-        int codePoint=0xE400;
-        for(String material:materials){
-            if(codePoint>0xF8FE)throw new IOException("Too many shop item materials for font glyph range");
-            result.put(material,(char)codePoint++);
-        }
+        // Every item has its own font, so the same private-use glyph can be reused safely.
+        for(String material:materials) result.put(material,(char)0xE400);
         return Map.copyOf(result);
+    }
+    private static void writeItemFonts(ZipOutputStream zip,Map<String,Character> itemGlyphs)throws IOException{
+        for(var entry:itemGlyphs.entrySet()){
+            String material=entry.getKey().toLowerCase(Locale.ROOT);
+            Material type=Material.matchMaterial(entry.getKey());
+            // Block items usually use block textures; tools/material items use item textures.
+            String texture=(type!=null&&type.isBlock()?"block/":"item/")+material;
+            String json="{\"providers\":[{\"type\":\"bitmap\",\"file\":\"minecraft:"+texture+"\",\"height\":9,\"ascent\":7,\"chars\":[\""+entry.getValue()+"\"]},{\"type\":\"space\",\"advances\":{\""+(char)BACK+"\":-1}}]}";
+            write(zip,"assets/gamelifeui/font/items/"+material+".json",json.getBytes(StandardCharsets.UTF_8));
+        }
     }
     private static void write(ZipOutputStream zip,String path,byte[] data)throws IOException{
         zip.putNextEntry(new ZipEntry(path));zip.write(data);zip.closeEntry();
