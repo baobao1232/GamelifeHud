@@ -87,7 +87,7 @@ final class ItemModelManager implements Listener {
     }
 
     /**
-     * Discovers modern item definitions from item-model-assets/assets/<namespace>/items/**/*.json.
+     * Discovers modern item definitions from item-model-assets/assets/<namespace>/items/<path>.json.
      * The resource-pack item definition ID is also the item_model component value.
      */
     private void discoverItemDefinitions() {
