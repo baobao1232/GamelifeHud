@@ -23,6 +23,7 @@ public final class ScreenPreview {
                     switch(e.kind()){
                         case PANEL -> cell.fillRect(0,0,e.width(),e.height());
                         case IMAGE -> {
+                            if(e.id().matches("icon-[0-9]{1,2}"))break;
                             Path path=root.resolve(e.image()).normalize();
                             if(!path.startsWith(root)||!Files.isRegularFile(path)||!path.toRealPath().startsWith(root.toRealPath()))throw new IOException("Invalid asset: "+e.image());
                             BufferedImage icon=ImageIO.read(path.toFile());if(icon==null)throw new IOException("Invalid image "+path);

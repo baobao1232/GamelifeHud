@@ -46,7 +46,8 @@ import java.util.stream.Stream;
  */
 public final class ShopService implements CommandExecutor, TabCompleter, Listener {
     private static final String DIALOG = "hud-shop";
-    private static final int PAGE_SIZE = 6;
+    private static final int DEFAULT_PAGE_SIZE = 6;
+    private static final int MAX_PAGE_SIZE = 45;
     private static final Set<Integer> QUANTITIES = Set.of(1, 10, 64);
     private static final String USE = "gamelifeshop.use";
     private static final String ADMIN = "gamelifeshop.admin";
@@ -55,6 +56,7 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
     private final Set<UUID> trading = ConcurrentHashMap.newKeySet();
     private volatile Map<String, Store> stores = Map.of();
     private final vn.gamelife.ui.GamelifeUI dialogs;
+    private ShopEditorService editor;
 
     public ShopService(JavaPlugin plugin,vn.gamelife.ui.GamelifeUI dialogs) {
         this.plugin=plugin;this.dialogs=dialogs;
@@ -62,14 +64,17 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
 
     public void start() {
         loadStores();
+        editor = new ShopEditorService(plugin, this::reload);
+        editor.start();
         PluginCommand command = plugin.getCommand("shop");
         if (command != null) {
             command.setExecutor(this);
             command.setTabCompleter(this);
         }
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
-        for(String key:List.of("title","category","page","balance","selected","buy","sell","quantity","status","row0","row1","row2","row3","row4","row5"))
-            dialogs.playerData().register("shop_"+key,p->placeholder(p,key));
+        List<String> keys = new ArrayList<>(List.of("title","category","page","balance","selected","buy","sell","quantity","status"));
+        for (int i = 0; i < MAX_PAGE_SIZE; i++) keys.add("row" + i);
+        for (String key : keys) dialogs.playerData().register("shop_" + key, p -> placeholder(p, key));
     }
 
     public void reload() {
@@ -88,6 +93,7 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
     public void stop() {
         sessions.clear();
         trading.clear();
+        if (editor != null) editor.stop();
         org.bukkit.event.HandlerList.unregisterAll(this);
 
     }
@@ -149,8 +155,12 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
         if (args.length > 0 && args[0].equalsIgnoreCase("edit")) {
             if (!admin(sender)) return true;
             if (!(sender instanceof Player player)) { say(sender, "Hãy mở trình chỉnh sửa trong game."); return true; }
-            String id = args.length > 1 ? args[1] : "general";
-            say(player, "Mở plugins/GamelifeHUD/studio/index.html; menu: "+dialogFor(id));
+            String id = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "general";
+            if (!id.matches("[a-z0-9_-]{1,32}")) { say(player, "ID Shop không hợp lệ."); return true; }
+            // The catalog is created on demand by the editor. Do not require a
+            // screens/<id>.yml file here: Studio's published screen may be in the
+            // compiled menu cache even when the source file is stored elsewhere.
+            editor.open(player, id);
             return true;
         }
         if (args.length > 0 && args[0].equalsIgnoreCase("create")) {
@@ -214,10 +224,16 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
     }
 
     private String dialogFor(String id) {
-        String custom="shop-"+id;return dialogs.hasScreen(custom)?custom:DIALOG;
+        // A Studio screen may use the exact same ID as the shop catalog (e.g. shop-vip).
+        if (dialogs.hasScreen(id)) return id;
+        String legacy = "shop-" + id;
+        return dialogs.hasScreen(legacy) ? legacy : DIALOG;
     }
     private void refresh(Player player,Session session){
-        dialogs.open(plugin,player,dialogFor(session.storeId),action->handleAction(player,action));
+        dialogs.openControlled(player,dialogFor(session.storeId),action->handleAction(player,action),
+                java.util.function.UnaryOperator.identity(),
+                elementId->slotText(session,stores.get(session.storeId),elementId),
+                elementId->slotIcon(session,stores.get(session.storeId),elementId));
     }
 
     private void open(Player player, String id) {
@@ -260,16 +276,16 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
                 session.status = "";
             }
             case "page" -> {
-                int pages = Math.max(1, (category.products.size() + PAGE_SIZE - 1) / PAGE_SIZE);
+                int pages = Math.max(1, (category.products.size() + store.pageSize - 1) / store.pageSize);
                 session.page = Math.floorMod(session.page + ("next".equals(value) ? 1 : -1), pages);
-                session.selected = session.page * PAGE_SIZE;
+                session.selected = session.page * store.pageSize;
                 session.status = "";
             }
             case "select" -> {
                 try {
                     int offset = Integer.parseInt(value);
-                    int index = session.page * PAGE_SIZE + offset;
-                    if (offset >= 0 && offset < PAGE_SIZE && index < category.products.size()) {
+                    int index = session.page * store.pageSize + offset;
+                    if (offset >= 0 && offset < store.pageSize && index < category.products.size()) {
                         session.selected = index;
                         session.status = "";
                     }
@@ -312,7 +328,8 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
         if (vault == null) { session.status = "Economy của cửa hàng chưa khả dụng."; return; }
         if (!vault.allowed(player) || !vault.validAmount(total)) { session.status = "Số tiền không hợp lệ với loại tiền này."; return; }
         PlayerInventory inv = player.getInventory();
-        ItemStack stack = new ItemStack(product.material, qty);
+        ItemStack stack = product.item.clone();
+        stack.setAmount(qty);
         if (buying) {
             if (!spaceFor(inv, stack, qty)) { session.status = "Túi đồ không đủ chỗ."; return; }
             if (vault.balance(player) + 1e-7 < total) { session.status = "Bạn không đủ tiền."; return; }
@@ -375,6 +392,30 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
         return false;
     }
 
+    private static Product productForElement(Session session,Store store,String elementId,String prefix){
+        if(session==null||store==null||elementId==null||!elementId.matches(prefix+"-[0-9]{1,2}"))return null;
+        int slot;
+        try{slot=Integer.parseInt(elementId.substring(prefix.length()+1));}catch(NumberFormatException ex){return null;}
+        if(slot<0||slot>=store.pageSize)return null;
+        Category category=category(store,session);if(category==null)return null;
+        int index=session.page*store.pageSize+slot;
+        return index>=0&&index<category.products.size()?category.products.get(index):null;
+    }
+    private static String slotText(Session session,Store store,String elementId){
+        if(elementId!=null&&elementId.startsWith("itemname-")){
+            Product product=productForElement(session,store,elementId,"itemname");return product==null?"":product.name;
+        }
+        if(elementId!=null&&elementId.startsWith("price-")){
+            Product product=productForElement(session,store,elementId,"price");
+            return product==null||product.buy<=0?"—":money(product.buy)+(store.currency.isBlank()?"":" "+store.currency);
+        }
+        return "";
+    }
+    private static String slotIcon(Session session,Store store,String elementId){
+        Product product=productForElement(session,store,elementId,"icon");
+        return product==null?"":product.item.getType().name();
+    }
+
     private String placeholder(Player player, String key) {
         Session session = sessions.get(player.getUniqueId());
         if (session == null) return "";
@@ -385,8 +426,8 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
         if (key.startsWith("row")) {
             try {
                 int slot = Integer.parseInt(key.substring(3));
-                if (slot < 0 || slot >= PAGE_SIZE || category == null) return "";
-                int pos = session.page * PAGE_SIZE + slot;
+                if (slot < 0 || slot >= store.pageSize || category == null) return "";
+                int pos = session.page * store.pageSize + slot;
                 if (pos >= category.products.size()) return "—";
                 Product p = category.products.get(pos);
                 return (session.selected == pos ? "▶ " : "  ") + p.name + "  [M " + money(p.buy) + " / B " + money(p.sell) + "]";
@@ -395,7 +436,7 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
         return switch (key) {
             case "title" -> store.name;
             case "category" -> category == null ? "Trống" : category.name;
-            case "page" -> category == null ? "1/1" : (session.page + 1) + "/" + Math.max(1, (category.products.size() + PAGE_SIZE - 1) / PAGE_SIZE);
+            case "page" -> category == null ? "1/1" : (session.page + 1) + "/" + Math.max(1, (category.products.size() + store.pageSize - 1) / store.pageSize);
             case "balance" -> {
                 Economy vault = economy(store);
                 yield vault == null || !vault.allowed(player) ? "Economy chưa khả dụng" : money(vault.balance(player)) + (store.currency.isBlank() ? "" : " "+store.currency);
@@ -437,27 +478,36 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
                         }
                         List<Category> categories = new ArrayList<>();
                         ConfigurationSection sections = cfg.getConfigurationSection("categories");
-                        if (sections != null) for (String catId : sections.getKeys(false)) {
+                        if (sections != null) for (String catId : sections.getKeys(false).stream().sorted().toList()) {
                             ConfigurationSection section = sections.getConfigurationSection(catId);
                             if (section == null) continue;
                             List<Product> products = new ArrayList<>();
                             ConfigurationSection itemSection = section.getConfigurationSection("items");
-                            if (itemSection != null) for (String itemId : itemSection.getKeys(false)) {
+                            if (itemSection != null) for (String itemId : itemSection.getKeys(false).stream().sorted(
+                                    Comparator.comparingInt((String key) -> itemSection.getInt(key + ".slot", Integer.MAX_VALUE))
+                                            .thenComparing(String::compareTo)).toList()) {
                                 ConfigurationSection item = itemSection.getConfigurationSection(itemId);
                                 if (item == null) continue;
-                                Material material = Material.matchMaterial(item.getString("material", ""));
+                                ItemStack stack = item.getItemStack("item");
+                                if (stack == null) {
+                                    Material material = Material.matchMaterial(item.getString("material", ""));
+                                    if (material != null && material.isItem() && !material.isAir()) stack = new ItemStack(material);
+                                }
                                 double buy = item.getDouble("buy-price", 0), sell = item.getDouble("sell-price", 0);
-                                if (material == null || !material.isItem() || material.isAir()
+                                if (stack == null || stack.getType().isAir() || !stack.getType().isItem()
                                         || !validPrice(buy) || !validPrice(sell)) {
                                     plugin.getLogger().warning("Bỏ qua vật phẩm Shop không hợp lệ: " + id + "/" + itemId);
                                     continue;
                                 }
-                                products.add(new Product(material, item.getString("name", itemId), buy, sell));
+                                stack = stack.clone();
+                                stack.setAmount(1);
+                                products.add(new Product(stack, item.getString("name", itemId), buy, sell));
                             }
                             categories.add(new Category(section.getString("name", catId), List.copyOf(products)));
                         }
                         loaded.put(id, new Store(id, cfg.getString("name", id),
-                                cfg.getString("permission", ""), cfg.getString("economy", "vault").toLowerCase(Locale.ROOT), cfg.getString("currency", "").toLowerCase(Locale.ROOT), List.copyOf(categories)));
+                                cfg.getString("permission", ""), cfg.getString("economy", "vault").toLowerCase(Locale.ROOT),
+                                cfg.getString("currency", "").toLowerCase(Locale.ROOT), List.copyOf(categories), screenSlotCount(id)));
                     } catch (Exception ex) {
                         plugin.getLogger().warning("Lỗi đọc cửa hàng " + file + ": " + ex.getMessage());
                     }
@@ -467,6 +517,35 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
             plugin.getLogger().severe("Không thể đọc thư mục shops/: " + ex.getMessage());
         }
         stores = java.util.Collections.unmodifiableMap(loaded);
+    }
+
+    /**
+     * ITEM_SLOT controls in the Studio screen define how many products are shown
+     * per page. Their actions must be row-0, row-1, ...; legacy screens keep six.
+     */
+    private int screenSlotCount(String shopId) {
+        Path screens = plugin.getDataFolder().toPath().resolve("screens");
+        Path exact = screens.resolve(shopId + ".yml");
+        Path legacy = screens.resolve("shop-" + shopId + ".yml");
+        Path fallback = screens.resolve(DIALOG + ".yml");
+        Path file = Files.isRegularFile(exact) && !Files.isSymbolicLink(exact) ? exact
+                : Files.isRegularFile(legacy) && !Files.isSymbolicLink(legacy) ? legacy : fallback;
+        if (!Files.isRegularFile(file) || Files.isSymbolicLink(file)) return DEFAULT_PAGE_SIZE;
+
+        YamlConfiguration screen = YamlConfiguration.loadConfiguration(file.toFile());
+        ConfigurationSection elements = screen.getConfigurationSection("elements");
+        if (elements == null) return DEFAULT_PAGE_SIZE;
+
+        int highest = -1;
+        for (String elementId : elements.getKeys(false)) {
+            ConfigurationSection element = elements.getConfigurationSection(elementId);
+            if (element == null || !element.getString("type", "").equalsIgnoreCase("ITEM_SLOT")) continue;
+            String action = element.getString("action", "");
+            if (!action.matches("row-[0-9]{1,2}")) continue;
+            int index = Integer.parseInt(action.substring(4));
+            if (index < MAX_PAGE_SIZE) highest = Math.max(highest, index);
+        }
+        return highest < 0 ? DEFAULT_PAGE_SIZE : highest + 1;
     }
 
     static boolean validPrice(double price) {
@@ -488,9 +567,9 @@ public final class ShopService implements CommandExecutor, TabCompleter, Listene
         sender.sendMessage(Component.text("[Shop] " + text));
     }
 
-    private record Product(Material material, String name, double buy, double sell) {}
+    private record Product(ItemStack item, String name, double buy, double sell) {}
     private record Category(String name, List<Product> products) {}
-    private record Store(String id, String name, String permission, String economy, String currency, List<Category> categories) {}
+    private record Store(String id, String name, String permission, String economy, String currency, List<Category> categories, int pageSize) {}
 
     private static final class Session {
         private final String storeId;

@@ -23,13 +23,28 @@ public final class CompiledScreenRenderer {
         show(p,compiled,token,java.util.function.UnaryOperator.identity());
     }
     public static void show(Player p,CompiledScreenPack.Compiled compiled,String token,java.util.function.UnaryOperator<String> resolve){
+        show(p,compiled,token,resolve,id->null,id->null);
+    }
+    public static void show(Player p,CompiledScreenPack.Compiled compiled,String token,java.util.function.UnaryOperator<String> resolve,java.util.function.Function<String,String> elementTextResolver,java.util.function.Function<String,String> iconResolver){
         Screen screen=compiled.screen();
         Map<Integer,Component> overlays=new HashMap<>();
+        Key font=Key.key("gamelifeui",compiled.font());
         for(Screen.Element el:screen.elements()){
-            if(el.kind()!=Screen.Kind.TEXT||!el.text().contains("{"))continue;
+            if(el.kind()==Screen.Kind.IMAGE&&el.id().matches("icon-[0-9]{1,2}")){
+                String material=iconResolver.apply(el.id());
+                Character glyph=material==null?null:compiled.itemGlyphs().get(material.toUpperCase(Locale.ROOT));
+                if(glyph!=null){int cellX=el.x()/CompiledScreenPack.CELL,cellY=el.y()/CompiledScreenPack.CELL;
+                    if(cellX>=0&&cellX<compiled.columns()&&cellY>=0&&cellY<compiled.rows())
+                        overlays.put(cellY*compiled.columns()+cellX,Component.text(new String(new char[]{glyph, (char)CompiledScreenPack.BACK})).font(Key.key("gamelifeui","items/"+material.toLowerCase(Locale.ROOT))).decoration(TextDecoration.BOLD,false));}
+                continue;
+            }
+            if(el.kind()!=Screen.Kind.TEXT)continue;
+            boolean slotText=el.id().matches("(?:itemname|price)-[0-9]{1,2}");
+            if(!slotText&&!el.text().contains("{"))continue;
             int left=(el.x()+8)/9,top=(el.y()+8)/9,right=(el.x()+el.width())/9,bottom=(el.y()+el.height())/9;
             int capacity=right-left;if(capacity<1)continue;
-            String value=java.text.Normalizer.normalize(resolve.apply(el.text()),java.text.Normalizer.Form.NFC);
+            String raw=slotText?Objects.toString(elementTextResolver.apply(el.id()),""):resolve.apply(el.text());
+            String value=java.text.Normalizer.normalize(raw,java.text.Normalizer.Form.NFC);
             int row=top;
             for(String line:value.split("\\R",-1)){
                 int[] points=line.codePoints().toArray();
@@ -39,7 +54,6 @@ public final class CompiledScreenRenderer {
                 }
             }
         }
-        Key font=Key.key("gamelifeui",compiled.font());
         // Batch consecutive cells with identical click styles. Previously every cell
         // produced two distinct components and repeated the same token in the packet.
         var body=Component.text();
