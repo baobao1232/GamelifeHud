@@ -24,7 +24,8 @@ public final class CompiledScreenPack {
         Path screens=root.resolve("screens"),assets=root.resolve("dialog-engine");
         Files.createDirectories(screens);Files.createDirectories(assets);
         Map<String,Compiled> result=new LinkedHashMap<>();
-        Map<String,Character> itemGlyphs=Map.of();
+        // Reserve E400+ for runtime item icons; screen canvas glyphs occupy E000-E3BF.
+        Map<String,Character> itemGlyphs=loadShopItemMaterials(root.resolve("shops"));
         Path temp=Files.createTempFile(assets,"compiled-screen-",".tmp");
         Path work=Files.createTempDirectory("gamelifeui-raster-");
         try{
@@ -70,6 +71,14 @@ public final class CompiledScreenPack {
                             json.append('"');
                         }
                         json.append("]},{\"type\":\"space\",\"advances\":{\"").append((char)BACK).append("\":-1}}");
+                        // Each shop item gets its own non-overlapping glyph provider.
+                        // Missing item icons must not be baked into or replace the canvas.
+                        for(var icon:itemGlyphs.entrySet()){
+                            json.append(",{\"type\":\"bitmap\",\"file\":\"minecraft:item/")
+                                .append(icon.getKey().toLowerCase(Locale.ROOT))
+                                .append("\",\"height\":9,\"ascent\":7,\"chars\":[\"")
+                                .append(icon.getValue()).append("\"]}");
+                        }
                         json.append("]}");
                         write(zip,"assets/gamelifeui/font/compiled/"+name+".json",json.toString().getBytes(StandardCharsets.UTF_8));
                         result.put(screen.id(),new Compiled(screen,cols,rows,"compiled/"+name,hash,itemGlyphs));
@@ -89,6 +98,35 @@ public final class CompiledScreenPack {
             try(var files=Files.list(work)){for(Path file:files.toList())Files.deleteIfExists(file);}
             Files.deleteIfExists(work);
         }
+    }
+    private static Map<String,Character> loadShopItemMaterials(Path folder)throws IOException{
+        if(!Files.isDirectory(folder))return Map.of();
+        Set<String> materials=new TreeSet<>();
+        try(var files=Files.list(folder)){
+            for(Path file:files.filter(p->p.getFileName().toString().endsWith(".yml")).toList()){
+                YamlConfiguration config=YamlConfiguration.loadConfiguration(file.toFile());
+                ConfigurationSection categories=config.getConfigurationSection("categories");
+                if(categories==null)continue;
+                for(String category:categories.getKeys(false)){
+                    ConfigurationSection items=categories.getConfigurationSection(category+".items");
+                    if(items==null)continue;
+                    for(String itemId:items.getKeys(false)){
+                        ConfigurationSection item=items.getConfigurationSection(itemId);
+                        if(item==null)continue;
+                        org.bukkit.inventory.ItemStack stack=item.getItemStack("item");
+                        Material material=stack==null?Material.matchMaterial(item.getString("material","")):stack.getType();
+                        if(material!=null&&material.isItem()&&!material.isAir())materials.add(material.name());
+                    }
+                }
+            }
+        }
+        Map<String,Character> result=new LinkedHashMap<>();
+        int codePoint=0xE400;
+        for(String material:materials){
+            if(codePoint>0xF8FE)throw new IOException("Too many shop item materials for font glyph range");
+            result.put(material,(char)codePoint++);
+        }
+        return Map.copyOf(result);
     }
     private static void write(ZipOutputStream zip,String path,byte[] data)throws IOException{
         zip.putNextEntry(new ZipEntry(path));zip.write(data);zip.closeEntry();

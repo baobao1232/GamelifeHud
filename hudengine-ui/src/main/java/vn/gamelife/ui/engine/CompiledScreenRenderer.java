@@ -35,7 +35,7 @@ public final class CompiledScreenRenderer {
                 Character glyph=material==null?null:compiled.itemGlyphs().get(material.toUpperCase(Locale.ROOT));
                 if(glyph!=null){int cellX=el.x()/CompiledScreenPack.CELL,cellY=el.y()/CompiledScreenPack.CELL;
                     if(cellX>=0&&cellX<compiled.columns()&&cellY>=0&&cellY<compiled.rows())
-                        overlays.put(cellY*compiled.columns()+cellX,Component.text(String.valueOf(glyph)).font(font));}
+                        overlays.put(cellY*compiled.columns()+cellX,Component.text(new String(new char[]{glyph, (char)CompiledScreenPack.BACK})).font(font).decoration(TextDecoration.BOLD,false));}
                 continue;
             }
             if(el.kind()!=Screen.Kind.TEXT)continue;
