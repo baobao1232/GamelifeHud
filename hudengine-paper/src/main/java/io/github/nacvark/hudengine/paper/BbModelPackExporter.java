@@ -170,7 +170,43 @@ final class BbModelPackExporter {
   modelRef.addProperty("model", "gamelife:" + safeId);
   JsonObject item = new JsonObject();
   item.add("model", modelRef);
+
   Files.writeString(itemFile, GSON.toJson(item));
+  exportBoneParts(root, safeId, assets, textureRefs, textures, baseW, baseH);
+ }
+
+ private static void exportBoneParts(JsonObject root,String id,Path assets,Map<Integer,String> textureRefs,JsonArray textures,int baseW,int baseH)throws IOException{
+  Map<String,JsonObject> cubes=new HashMap<>();
+  for(JsonElement v:arr(root,"elements"))if(v.isJsonObject()){JsonObject c=v.getAsJsonObject();cubes.put(str(c,"uuid",""),c);}
+  for(JsonElement v:arr(root,"outliner"))if(v.isJsonObject())exportBoneTree(v.getAsJsonObject(),id,assets,textureRefs,textures,baseW,baseH,cubes);
+ }
+ private static void exportBoneTree(JsonObject bone,String id,Path assets,Map<Integer,String> textureRefs,JsonArray textures,int baseW,int baseH,Map<String,JsonObject> cubes)throws IOException{
+  String uuid=str(bone,"uuid",""),safeBone=uuid.replaceAll("[^a-zA-Z0-9_-]","_");JsonArray pivot=arr(bone,"origin");
+  if(!uuid.isBlank()){
+   JsonObject model=new JsonObject();model.addProperty("parent","minecraft:item/handheld");JsonObject tm=new JsonObject();textureRefs.forEach((i,r)->tm.addProperty("t"+i,r));
+   if(!textureRefs.isEmpty()){String first=textureRefs.values().iterator().next();tm.addProperty("layer0",first);tm.addProperty("particle",first);}model.add("textures",tm);
+   JsonArray output=new JsonArray();
+   for(JsonElement child:arr(bone,"children"))if(child.isJsonPrimitive()){
+    JsonObject cube=cubes.get(child.getAsString());if(cube==null)continue;
+    JsonArray from=localPosition(arr(cube,"from"),pivot),to=localPosition(arr(cube,"to"),pivot);if(from.size()!=3||to.size()!=3)continue;
+    JsonObject out=new JsonObject();out.add("from",from);out.add("to",to);JsonObject fs=new JsonObject();
+    for(String dir:List.of("north","south","east","west","up","down"))if(obj(cube,"faces").has(dir)){
+     JsonObject face=obj(cube,"faces").getAsJsonObject(dir);int ti=integer(face,"texture",-1);if(!textureRefs.containsKey(ti))continue;
+     JsonObject fo=new JsonObject();JsonArray uv=arr(face,"uv");
+     if(uv.size()==4){int tw=dimension(textures,ti,"uv_width",baseW),th=dimension(textures,ti,"uv_height",baseH);JsonArray su=new JsonArray();su.add(number(uv,0)*16.0/tw);su.add(number(uv,1)*16.0/th);su.add(number(uv,2)*16.0/tw);su.add(number(uv,3)*16.0/th);fo.add("uv",su);}
+     fo.addProperty("texture","#t"+ti);if(face.has("rotation"))fo.addProperty("rotation",integer(face,"rotation",0));fs.add(dir,fo);
+    }
+    out.add("faces",fs);JsonArray rot=arr(cube,"rotation");int count=0,axis=0;for(int i=0;i<3;i++)if(Math.abs(number(rot,i))>.0001){count++;axis=i;}
+    if(count==1){JsonObject ro=new JsonObject();ro.add("origin",localPosition(arr(cube,"origin"),pivot));ro.addProperty("axis",List.of("x","y","z").get(axis));ro.addProperty("angle",nearestVanillaAngle(number(rot,axis)));ro.addProperty("rescale",false);out.add("rotation",ro);}
+    output.add(out);
+   }
+   model.add("elements",output);String part="bbparts/"+id+"/"+safeBone;Path mf=assets.resolve("models").resolve(part+".json"),inf=assets.resolve("items").resolve(part+".json");Files.createDirectories(mf.getParent());Files.createDirectories(inf.getParent());Files.writeString(mf,GSON.toJson(model));
+   JsonObject ref=new JsonObject();ref.addProperty("type","minecraft:model");ref.addProperty("model","gamelife:"+part);JsonObject item=new JsonObject();item.add("model",ref);Files.writeString(inf,GSON.toJson(item));
+  }
+  for(JsonElement child:arr(bone,"children"))if(child.isJsonObject())exportBoneTree(child.getAsJsonObject(),id,assets,textureRefs,textures,baseW,baseH,cubes);
+ }
+ private static JsonArray localPosition(JsonArray src,JsonArray pivot){JsonArray out=new JsonArray();if(src.size()<3||pivot.size()<3)return out;for(int i=0;i<3;i++)out.add((number(src,i)-number(pivot,i))*GEOMETRY_SCALE+8.0);return out;}
+
  }
 
  private static JsonArray animationFrames(int frameCount, String orderType, String customOrder) {

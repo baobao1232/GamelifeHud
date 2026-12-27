@@ -63,6 +63,7 @@ public final class HudEnginePlugin extends JavaPlugin {
     private ShopService shopService;
     private ItemModelManager itemModels;
     private BbModelManager bbModels;
+    private BbModelRuntime bbModelRuntime;
     private MobBarService mobBarService;
     private HealthBarService kongHealthBars;
     private HudPackCompiler.MobBars lastMobBars;
@@ -105,6 +106,8 @@ public final class HudEnginePlugin extends JavaPlugin {
         itemModels.start();
         bbModels = new BbModelManager(this, itemModels);
         bbModels.reload();
+        bbModelRuntime = new BbModelRuntime(this, bbModels);
+        bbModelRuntime.start();
         var glmodelCommand = getCommand("glmodel");
         if (glmodelCommand != null) {
             glmodelCommand.setExecutor(bbModels);
@@ -207,6 +210,7 @@ public final class HudEnginePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (bbModelRuntime != null) bbModelRuntime.stop();
         if (shopService != null) shopService.stop();
         if (canvasUI != null) canvasUI.stop();
         if (delivery != null) {

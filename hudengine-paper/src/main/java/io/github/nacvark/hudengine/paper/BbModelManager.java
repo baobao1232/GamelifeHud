@@ -55,6 +55,7 @@ final class BbModelManager implements CommandExecutor,TabCompleter {
   if(discoveredFiles==0)plugin.getLogger().warning("No .bbmodel files found. Checked: "+scanDirectories);
   plugin.getLogger().info("BBModel scan complete: "+models.size()+"/"+discoveredFiles+" loaded; "+failedFiles+" failed.");
  }
+ BbModelData get(String id){return models.get(id);}
  int count(){return models.size();} int discoveredCount(){return discoveredFiles;} int failedCount(){return failedFiles;} Path directory(){return directory;}
  @Override public boolean onCommand(CommandSender s,Command c,String l,String[] a){
   if(!s.hasPermission("gamelifehud.model")){s.sendMessage(Component.text("Bạn không có quyền quản lý Blockbench Models."));return true;}
