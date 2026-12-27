@@ -27,6 +27,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Registry and in-game browser for modern Minecraft item_model component entries.
@@ -162,12 +166,14 @@ final class ItemModelManager implements Listener {
             ItemMeta meta = icon.getItemMeta();
             meta.setItemModel(entry.itemModel());
             meta.displayName(Component.text("§f" + entry.id()));
-            meta.lore(List.of(
-                    Component.text("§7Category: §f" + entry.category()),
-                    Component.text("§7Base item: §f" + entry.material()),
-                    Component.text("§7item_model: §f" + entry.itemModel()),
-                    Component.text("§eClick để nhận vật phẩm thử nghiệm")
-            ));
+            List<Component> lore = new ArrayList<>();
+            lore.add(Component.text("§7Category: §f" + entry.category()));
+            lore.add(Component.text("§7Base item: §f" + entry.material()));
+            lore.add(Component.text("§7item_model: §f" + entry.itemModel()));
+            lore.add(Component.text("§8────────────────"));
+            lore.addAll(assetPathLore(entry));
+            lore.add(Component.text("§eClick để nhận vật phẩm thử nghiệm"));
+            meta.lore(lore);
             icon.setItemMeta(meta);
             inventory.setItem(slot++, icon);
         }
@@ -196,6 +202,83 @@ final class ItemModelManager implements Listener {
         inventory.setItem(53, info);
         openCategory.put(player, category);
         player.openInventory(inventory);
+    }
+
+    /**
+     * Adds concrete resource-pack paths behind an item definition to its browser lore.
+     * The model and texture paths are resolved from JSON references.
+     */
+    private List<Component> assetPathLore(ModelEntry entry) {
+        List<Component> lines = new ArrayList<>();
+        Path assets = plugin.getDataFolder().toPath().resolve("item-model-assets").resolve("assets");
+        String[] idParts = entry.id().split(":", 2);
+        if (idParts.length != 2) return List.of(Component.text("§cItem definition: invalid ID"));
+
+        Path itemJson = assets.resolve(idParts[0]).resolve("items")
+                .resolve(idParts[1] + ".json").normalize();
+        lines.add(Component.text("§7Item JSON: §f" + packPath(assets, itemJson)));
+        if (!itemJson.startsWith(assets) || !Files.isRegularFile(itemJson)) {
+            lines.add(Component.text("§cModel JSON: item definition not found"));
+            return lines;
+        }
+
+        try {
+            String definition = Files.readString(itemJson);
+            Matcher modelMatcher = Pattern.compile("\"model\"\\s*:\\s*\"([^\"]+)\"").matcher(definition);
+            if (!modelMatcher.find()) {
+                lines.add(Component.text("§cModel JSON: no model reference"));
+                return lines;
+            }
+
+            String[] modelParts = splitResourceLocation(modelMatcher.group(1));
+            Path modelJson = assets.resolve(modelParts[0]).resolve("models")
+                    .resolve(modelParts[1] + ".json").normalize();
+            lines.add(Component.text("§7Model JSON: §f" + packPath(assets, modelJson)));
+            if (!modelJson.startsWith(assets) || !Files.isRegularFile(modelJson)) {
+                lines.add(Component.text("§cTexture: model file not found"));
+                return lines;
+            }
+
+            String modelContent = Files.readString(modelJson);
+            Matcher textureSection = Pattern.compile("\"textures\"\\s*:\\s*\\{([^}]*)}", Pattern.DOTALL)
+                    .matcher(modelContent);
+            Set<String> texturePaths = new LinkedHashSet<>();
+            if (textureSection.find()) {
+                Matcher textureValue = Pattern.compile(":\\s*\"([^\"]+)\"").matcher(textureSection.group(1));
+                while (textureValue.find()) {
+                    String textureRef = textureValue.group(1);
+                    if (textureRef.startsWith("#")) continue;
+                    String[] textureParts = splitResourceLocation(textureRef);
+                    texturePaths.add("assets/" + textureParts[0] + "/textures/" + textureParts[1] + ".png");
+                }
+            }
+            if (texturePaths.isEmpty()) {
+                lines.add(Component.text("§7Texture: §8no direct texture references"));
+            } else {
+                for (String texturePath : texturePaths) {
+                    lines.add(Component.text("§7Texture: §f" + texturePath));
+                    Path textureFile = plugin.getDataFolder().toPath()
+                            .resolve("item-model-assets").resolve(texturePath);
+                    if (!Files.isRegularFile(textureFile)) {
+                        lines.add(Component.text("§c  Missing file in item-model-assets"));
+                    }
+                }
+            }
+        } catch (IOException ex) {
+            lines.add(Component.text("§cCannot read model assets: " + ex.getMessage()));
+        }
+        return lines;
+    }
+
+    private String[] splitResourceLocation(String value) {
+        int separator = value.indexOf(':');
+        return separator < 0
+                ? new String[]{"minecraft", value}
+                : new String[]{value.substring(0, separator), value.substring(separator + 1)};
+    }
+
+    private String packPath(Path assetsRoot, Path file) {
+        return "assets/" + assetsRoot.relativize(file).toString().replace(File.separatorChar, '/');
     }
 
     @EventHandler
