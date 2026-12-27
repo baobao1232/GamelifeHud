@@ -147,6 +147,8 @@ final class PackDelivery implements Listener {
         }
     }
 
+    boolean servesLocalPack() { return mode == Mode.HOST; }
+
     void start() {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
     }
