@@ -78,7 +78,7 @@ final class BbModelManager implements CommandExecutor,TabCompleter {
     s.sendMessage(Component.text("§7Cubes: §f"+m.elements().size()+" §7| Root bones: §f"+m.bones().size()));
     s.sendMessage(Component.text("§7Animations: §f"+(m.animations().isEmpty()?"none":String.join(", ",m.animations().keySet()))));
     s.sendMessage(Component.text("§7Bone-bound cubes: §f"+m.cubeBoneUuids().size()));
-    s.sendMessage(Component.text("§7Attack animation: §f"+(m.animations().containsKey("attack")?"detected (runtime playback not enabled yet)":"not found; vanilla swing remains")));
+    s.sendMessage(Component.text("§7Attack animation: §f"+(m.animations().containsKey("attack")?"detected (server-side bone playback enabled)":"not found; vanilla swing remains")));
     m.animations().values().forEach(x->s.sendMessage(Component.text(" §8- §f"+x.name()+" §7("+x.length()+"s, "+x.keyframes().size()+" keyframes, loop="+x.loop()+")")));
    }return true;
   }
