@@ -47,7 +47,7 @@ final class BbModelManager implements CommandExecutor,TabCompleter {
     BbModelData model=BbModelParser.parse(file);models.put(id,model);
     try { BbModelPackExporter.export(plugin.getDataFolder().toPath(), id, file); }
     catch (Exception exportError) { plugin.getLogger().log(java.util.logging.Level.WARNING, "Could not export BBModel '" + id + "' to item assets: " + exportError.getMessage(), exportError); }
-    plugin.getLogger().info("Loaded BBModel '"+id+"' from "+file+" ("+model.elements().size()+" cubes, "+model.bones().size()+" root bones, "+model.animations().size()+" animations)");
+    plugin.getLogger().info("Loaded BBModel '"+id+"' from "+file+" ("+model.elements().size()+" cubes, "+model.bones().size()+" root bones, "+model.animations().size()+" animations, "+model.cubeBoneUuids().size()+" bone-bound cubes, attack="+model.animations().containsKey("attack")+")");
    }catch(Exception ex){
     failedFiles++;plugin.getLogger().log(java.util.logging.Level.WARNING,"Failed to parse BBModel '"+id+"' at "+file+": "+ex.getMessage(),ex);
    }
@@ -76,6 +76,8 @@ final class BbModelManager implements CommandExecutor,TabCompleter {
     s.sendMessage(Component.text("§6"+m.name()));s.sendMessage(Component.text("§7Texture: §f"+m.textureWidth()+"x"+m.textureHeight()));
     s.sendMessage(Component.text("§7Cubes: §f"+m.elements().size()+" §7| Root bones: §f"+m.bones().size()));
     s.sendMessage(Component.text("§7Animations: §f"+(m.animations().isEmpty()?"none":String.join(", ",m.animations().keySet()))));
+    s.sendMessage(Component.text("§7Bone-bound cubes: §f"+m.cubeBoneUuids().size()));
+    s.sendMessage(Component.text("§7Attack animation: §f"+(m.animations().containsKey("attack")?"detected (runtime playback not enabled yet)":"not found; vanilla swing remains")));
     m.animations().values().forEach(x->s.sendMessage(Component.text(" §8- §f"+x.name()+" §7("+x.length()+"s, "+x.keyframes().size()+" keyframes, loop="+x.loop()+")")));
    }return true;
   }

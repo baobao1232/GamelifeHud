@@ -14,6 +14,7 @@ public final class BbModelParser {
   List<BbModelData.Element> elements=new ArrayList<>();
   for(JsonElement v:arr(root,"elements"))if(v.isJsonObject()){JsonObject e=v.getAsJsonObject();elements.add(new BbModelData.Element(str(e,"uuid",""),str(e,"name","cube"),vec(e.getAsJsonArray("from")),vec(e.getAsJsonArray("to")),vec(e.getAsJsonArray("origin")),vec(e.getAsJsonArray("rotation")),e.has("faces")&&e.get("faces").isJsonObject()?e.getAsJsonObject("faces").deepCopy():new JsonObject()));}
   List<BbModelData.Bone>bones=new ArrayList<>();for(JsonElement n:arr(root,"outliner")){BbModelData.Bone b=bone(n);if(b!=null)bones.add(b);}
+  Map<String,String> cubeBoneUuids=new LinkedHashMap<>();for(BbModelData.Bone b:bones)collectCubeBones(b,cubeBoneUuids);
   Map<String,BbModelData.Animation> animations=new LinkedHashMap<>();
   JsonElement animationData=root.get("animations");List<Map.Entry<String,JsonElement>> animationEntries=new ArrayList<>();
   if(animationData!=null&&animationData.isJsonArray()){int i=0;for(JsonElement a:animationData.getAsJsonArray())animationEntries.add(Map.entry("animation_"+(i++),a));}
@@ -29,8 +30,9 @@ public final class BbModelParser {
    boolean looping=loop!=null&&!loop.isJsonNull()&&(loop.isJsonPrimitive()&&loop.getAsJsonPrimitive().isBoolean()?loop.getAsBoolean():!"once".equalsIgnoreCase(loop.getAsString()));
    animations.put(an,new BbModelData.Animation(an,num(a,"length",0),looping,List.copyOf(frames)));
   }
-  return new BbModelData(name,tw,th,List.copyOf(elements),List.copyOf(bones),Map.copyOf(animations));
+  return new BbModelData(name,tw,th,List.copyOf(elements),List.copyOf(bones),Map.copyOf(cubeBoneUuids),Map.copyOf(animations));
  }
+ private static void collectCubeBones(BbModelData.Bone bone,Map<String,String> result){for(String cube:bone.cubeUuids())result.put(cube,bone.uuid());for(BbModelData.Bone child:bone.children())collectCubeBones(child,result);}
  private static BbModelData.Bone bone(JsonElement v){if(!v.isJsonObject())return null;JsonObject n=v.getAsJsonObject();List<String>cubes=new ArrayList<>();List<BbModelData.Bone>children=new ArrayList<>();for(JsonElement c:arr(n,"children"))if(c.isJsonPrimitive())cubes.add(c.getAsString());else{BbModelData.Bone b=bone(c);if(b!=null)children.add(b);}return new BbModelData.Bone(str(n,"uuid",""),str(n,"name","bone"),vec(n.getAsJsonArray("origin")),List.copyOf(cubes),List.copyOf(children));}
  private static JsonArray arr(JsonObject o,String k){return o.has(k)&&o.get(k).isJsonArray()?o.getAsJsonArray(k):new JsonArray();}
  private static JsonObject obj(JsonObject o,String k){return o.has(k)&&o.get(k).isJsonObject()?o.getAsJsonObject(k):new JsonObject();}
