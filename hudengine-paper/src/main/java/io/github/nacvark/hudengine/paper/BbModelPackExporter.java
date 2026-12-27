@@ -1,77 +1,241 @@
 package io.github.nacvark.hudengine.paper;
+
 import com.google.gson.*;
 import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
 import java.util.Base64;
+
 /** Exports a native Blockbench free model as a vanilla item-model resource-pack asset. */
 final class BbModelPackExporter {
- private static final Gson GSON=new GsonBuilder().setPrettyPrinting().create();
- private BbModelPackExporter(){}
- static void export(Path dataFolder,String id,Path source)throws IOException{
-  String safeId=id.replace('\\','/').replaceAll("[^a-zA-Z0-9_./-]","_").toLowerCase(Locale.ROOT);
-  if(safeId.isBlank()||safeId.contains("../"))throw new IOException("Unsafe BBModel id: "+id);
-  JsonObject root;try(var reader=Files.newBufferedReader(source)){root=JsonParser.parseReader(reader).getAsJsonObject();}
-  JsonObject resolution=obj(root,"resolution");
-  int baseW=integer(root,"texture_width",integer(resolution,"width",16)),baseH=integer(root,"texture_height",integer(resolution,"height",16));
-  JsonArray textures=arr(root,"textures");Path assets=dataFolder.resolve("item-model-assets/assets/gamelife");
-  Path modelFile=assets.resolve("models").resolve(safeId+".json"),itemFile=assets.resolve("items").resolve(safeId+".json");
-  Files.createDirectories(modelFile.getParent());Files.createDirectories(itemFile.getParent());
-  Map<Integer,String> textureRefs=new HashMap<>();
-  for(int i=0;i<textures.size();i++){
-   if(!textures.get(i).isJsonObject())continue;JsonObject t=textures.get(i).getAsJsonObject();
-   String name=str(t,"name","texture_"+i).replaceAll("(?i)\\.png$","").replaceAll("[^a-zA-Z0-9_.-]","_").toLowerCase(Locale.ROOT);
-   if(name.isBlank())name="texture_"+i;
-   int width=integer(t,"width",baseW),height=integer(t,"height",baseH);String data=str(t,"source","");
-   if(!data.startsWith("data:")||!data.contains(";base64,"))continue;
-   byte[] png;try{png=Base64.getDecoder().decode(data.substring(data.indexOf(";base64,")+8));}
-   catch(IllegalArgumentException ex){throw new IOException("Invalid embedded texture: "+name,ex);}
-   Path pngFile=assets.resolve("textures").resolve(safeId).resolve(name+".png");Files.createDirectories(pngFile.getParent());Files.write(pngFile,png);
-   if(height>width&&height%12==0){
-    JsonObject animation=new JsonObject();animation.addProperty("width",width);animation.addProperty("height",height/12);animation.addProperty("frametime",2);
-    JsonObject mcmeta=new JsonObject();mcmeta.add("animation",animation);Files.writeString(pngFile.resolveSibling(name+".png.mcmeta"),GSON.toJson(mcmeta));
-   }
-   textureRefs.put(i,"gamelife:"+safeId+"/"+name);
+ private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+ private static final double GEOMETRY_SCALE = 0.25;
+ private static final double TARGET_CENTER = 8.0;
+ private static final double[] VANILLA_ROTATION_ANGLES = {-45.0, -22.5, 0.0, 22.5, 45.0};
+
+ private BbModelPackExporter() {}
+
+ static void export(Path dataFolder, String id, Path source) throws IOException {
+  String safeId = id.replace('\\', '/').replaceAll("[^a-zA-Z0-9_./-]", "_").toLowerCase(Locale.ROOT);
+  if (safeId.isBlank() || safeId.contains("../")) throw new IOException("Unsafe BBModel id: " + id);
+
+  JsonObject root;
+  try (var reader = Files.newBufferedReader(source)) {
+   root = JsonParser.parseReader(reader).getAsJsonObject();
   }
-  JsonObject model=new JsonObject();model.addProperty("parent","minecraft:item/handheld");
-  JsonObject textureMap=new JsonObject();textureRefs.forEach((i,ref)->textureMap.addProperty("t"+i,ref));model.add("textures",textureMap);
-  JsonArray outputElements=new JsonArray();
-  for(JsonElement value:arr(root,"elements")){
-   if(!value.isJsonObject())continue;JsonObject cube=value.getAsJsonObject();
-   JsonArray from=position(arr(cube,"from")),to=position(arr(cube,"to"));if(from.size()!=3||to.size()!=3)continue;
-   JsonObject output=new JsonObject();output.add("from",from);output.add("to",to);
-   JsonObject facesOut=new JsonObject(),faces=obj(cube,"faces");
-   for(String direction:List.of("north","south","east","west","up","down")){
-    if(!faces.has(direction)||!faces.get(direction).isJsonObject())continue;
-    JsonObject face=faces.getAsJsonObject(direction);int texture=integer(face,"texture",-1);if(!textureRefs.containsKey(texture))continue;
-    JsonObject outFace=new JsonObject();JsonArray uv=arr(face,"uv");
-    if(uv.size()==4){
-     int tw=dimension(textures,texture,"width",baseW),th=dimension(textures,texture,"height",baseH);JsonArray scaled=new JsonArray();
-     scaled.add(number(uv,0)*16.0/tw);scaled.add(number(uv,1)*16.0/th);scaled.add(number(uv,2)*16.0/tw);scaled.add(number(uv,3)*16.0/th);outFace.add("uv",scaled);
-    }
-    outFace.addProperty("texture","#t"+texture);if(face.has("rotation"))outFace.addProperty("rotation",integer(face,"rotation",0));facesOut.add(direction,outFace);
+
+  JsonObject resolution = obj(root, "resolution");
+  int baseW = integer(root, "texture_width", integer(resolution, "width", 16));
+  int baseH = integer(root, "texture_height", integer(resolution, "height", 16));
+  JsonArray textures = arr(root, "textures");
+  Path assets = dataFolder.resolve("item-model-assets/assets/gamelife");
+  Path modelFile = assets.resolve("models").resolve(safeId + ".json");
+  Path itemFile = assets.resolve("items").resolve(safeId + ".json");
+  Files.createDirectories(modelFile.getParent());
+  Files.createDirectories(itemFile.getParent());
+
+  Map<Integer, String> textureRefs = new LinkedHashMap<>();
+  for (int i = 0; i < textures.size(); i++) {
+   if (!textures.get(i).isJsonObject()) continue;
+   JsonObject texture = textures.get(i).getAsJsonObject();
+   String name = str(texture, "name", "texture_" + i)
+       .replaceAll("(?i)\\.png$", "")
+       .replaceAll("[^a-zA-Z0-9_.-]", "_").toLowerCase(Locale.ROOT);
+   if (name.isBlank()) name = "texture_" + i;
+   int width = integer(texture, "width", baseW);
+   int height = integer(texture, "height", baseH);
+   String data = str(texture, "source", "");
+   if (!data.startsWith("data:") || !data.contains(";base64,")) continue;
+
+   byte[] png;
+   try {
+    png = Base64.getDecoder().decode(data.substring(data.indexOf(";base64,") + 8));
+   } catch (IllegalArgumentException ex) {
+    throw new IOException("Invalid embedded texture: " + name, ex);
    }
-   output.add("faces",facesOut);
-   JsonArray rotation=arr(cube,"rotation");int nonzero=0,axis=0;
-   for(int i=0;i<3;i++)if(Math.abs(number(rotation,i))>0.0001){nonzero++;axis=i;}
-   if(nonzero==1){JsonObject r=new JsonObject();r.add("origin",position(arr(cube,"origin")));r.addProperty("axis",List.of("x","y","z").get(axis));r.addProperty("angle",number(rotation,axis));r.addProperty("rescale",false);output.add("rotation",r);}
+
+   Path pngFile = assets.resolve("textures").resolve(safeId).resolve(name + ".png");
+   Files.createDirectories(pngFile.getParent());
+   Files.write(pngFile, png);
+
+   if (height > width && height % 12 == 0) {
+    JsonObject animation = new JsonObject();
+    animation.addProperty("width", width);
+    animation.addProperty("height", height / 12);
+    animation.addProperty("frametime", 2);
+    JsonObject mcmeta = new JsonObject();
+    mcmeta.add("animation", animation);
+    Files.writeString(pngFile.resolveSibling(name + ".png.mcmeta"), GSON.toJson(mcmeta));
+   }
+   textureRefs.put(i, "gamelife:" + safeId + "/" + name);
+  }
+
+  JsonObject model = new JsonObject();
+  model.addProperty("parent", "minecraft:item/handheld");
+  JsonObject textureMap = new JsonObject();
+  textureRefs.forEach((index, reference) -> textureMap.addProperty("t" + index, reference));
+
+  // handheld inherits its particle texture from layer0. Without this alias, clients report
+  // a missing particle texture even though individual cube faces reference t0/t1 correctly.
+  if (!textureRefs.isEmpty()) {
+   String firstTexture = textureRefs.values().iterator().next();
+   textureMap.addProperty("layer0", firstTexture);
+   textureMap.addProperty("particle", firstTexture);
+  }
+  model.add("textures", textureMap);
+
+  GeometryTransform transform = GeometryTransform.from(arr(root, "elements"));
+  JsonArray outputElements = new JsonArray();
+  for (JsonElement value : arr(root, "elements")) {
+   if (!value.isJsonObject()) continue;
+   JsonObject cube = value.getAsJsonObject();
+   JsonArray from = transform.position(arr(cube, "from"));
+   JsonArray to = transform.position(arr(cube, "to"));
+   if (from.size() != 3 || to.size() != 3) continue;
+
+   JsonObject output = new JsonObject();
+   output.add("from", from);
+   output.add("to", to);
+   JsonObject facesOut = new JsonObject();
+   JsonObject faces = obj(cube, "faces");
+   for (String direction : List.of("north", "south", "east", "west", "up", "down")) {
+    if (!faces.has(direction) || !faces.get(direction).isJsonObject()) continue;
+    JsonObject face = faces.getAsJsonObject(direction);
+    int texture = integer(face, "texture", -1);
+    if (!textureRefs.containsKey(texture)) continue;
+    JsonObject outFace = new JsonObject();
+    JsonArray uv = arr(face, "uv");
+    if (uv.size() == 4) {
+     int tw = dimension(textures, texture, "width", baseW);
+     int th = dimension(textures, texture, "height", baseH);
+     JsonArray scaled = new JsonArray();
+     scaled.add(number(uv, 0) * 16.0 / tw);
+     scaled.add(number(uv, 1) * 16.0 / th);
+     scaled.add(number(uv, 2) * 16.0 / tw);
+     scaled.add(number(uv, 3) * 16.0 / th);
+     outFace.add("uv", scaled);
+    }
+    outFace.addProperty("texture", "#t" + texture);
+    if (face.has("rotation")) outFace.addProperty("rotation", integer(face, "rotation", 0));
+    facesOut.add(direction, outFace);
+   }
+   output.add("faces", facesOut);
+
+   JsonArray rotation = arr(cube, "rotation");
+   int nonzero = 0;
+   int axis = 0;
+   for (int i = 0; i < 3; i++) {
+    if (Math.abs(number(rotation, i)) > 0.0001) {
+     nonzero++;
+     axis = i;
+    }
+   }
+   if (nonzero == 1) {
+    JsonObject rotated = new JsonObject();
+    rotated.add("origin", transform.position(arr(cube, "origin")));
+    rotated.addProperty("axis", List.of("x", "y", "z").get(axis));
+    rotated.addProperty("angle", nearestVanillaAngle(number(rotation, axis)));
+    rotated.addProperty("rescale", false);
+    output.add("rotation", rotated);
+   }
    outputElements.add(output);
   }
-  model.add("elements",outputElements);
-  JsonObject display=new JsonObject();
-  for(String context:List.of("thirdperson_righthand","thirdperson_lefthand","firstperson_righthand","firstperson_lefthand")){
-   JsonObject t=new JsonObject();t.add("rotation",vector(0,90,0));t.add("translation",vector(0,1,0));t.add("scale",vector(0.2,0.2,0.2));display.add(context,t);
+  model.add("elements", outputElements);
+
+  JsonObject display = new JsonObject();
+  for (String context : List.of("thirdperson_righthand", "thirdperson_lefthand",
+      "firstperson_righthand", "firstperson_lefthand")) {
+   JsonObject settings = new JsonObject();
+   settings.add("rotation", vector(0, 90, 0));
+   settings.add("translation", vector(0, 1, 0));
+   // Geometry is scaled by 1/4, so scale the display by 4x to preserve the old held size.
+   settings.add("scale", vector(0.8, 0.8, 0.8));
+   display.add(context, settings);
   }
-  model.add("display",display);Files.writeString(modelFile,GSON.toJson(model));
-  JsonObject modelRef=new JsonObject();modelRef.addProperty("type","minecraft:model");modelRef.addProperty("model","gamelife:"+safeId);
-  JsonObject item=new JsonObject();item.add("model",modelRef);Files.writeString(itemFile,GSON.toJson(item));
+  model.add("display", display);
+  Files.writeString(modelFile, GSON.toJson(model));
+
+  JsonObject modelRef = new JsonObject();
+  modelRef.addProperty("type", "minecraft:model");
+  modelRef.addProperty("model", "gamelife:" + safeId);
+  JsonObject item = new JsonObject();
+  item.add("model", modelRef);
+  Files.writeString(itemFile, GSON.toJson(item));
  }
- private static JsonArray position(JsonArray a){JsonArray o=new JsonArray();if(a.size()<3)return o;o.add(number(a,0)+8);o.add(number(a,1)-34.5);o.add(number(a,2)+8);return o;}
- private static JsonArray vector(double x,double y,double z){JsonArray a=new JsonArray();a.add(x);a.add(y);a.add(z);return a;}
- private static int dimension(JsonArray a,int i,String k,int d){return i<0||i>=a.size()||!a.get(i).isJsonObject()?d:Math.max(1,integer(a.get(i).getAsJsonObject(),k,d));}
- private static JsonArray arr(JsonObject o,String k){return o.has(k)&&o.get(k).isJsonArray()?o.getAsJsonArray(k):new JsonArray();}
- private static JsonObject obj(JsonObject o,String k){return o.has(k)&&o.get(k).isJsonObject()?o.getAsJsonObject(k):new JsonObject();}
- private static String str(JsonObject o,String k,String d){return o.has(k)&&o.get(k).isJsonPrimitive()?o.get(k).getAsString():d;}
- private static int integer(JsonObject o,String k,int d){try{return o.has(k)?o.get(k).getAsInt():d;}catch(RuntimeException e){return d;}}
- private static double number(JsonArray a,int i){try{return i<a.size()?a.get(i).getAsDouble():0;}catch(RuntimeException e){return 0;}}
+
+ private static double nearestVanillaAngle(double angle) {
+  double best = VANILLA_ROTATION_ANGLES[0];
+  for (double candidate : VANILLA_ROTATION_ANGLES) {
+   if (Math.abs(candidate - angle) < Math.abs(best - angle)) best = candidate;
+  }
+  return best;
+ }
+
+ private record GeometryTransform(double centerX, double centerY, double centerZ) {
+  static GeometryTransform from(JsonArray elements) {
+   double[] min = {Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY};
+   double[] max = {Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY};
+   for (JsonElement element : elements) {
+    if (!element.isJsonObject()) continue;
+    JsonObject cube = element.getAsJsonObject();
+    JsonArray from = arr(cube, "from");
+    JsonArray to = arr(cube, "to");
+    if (from.size() < 3 || to.size() < 3) continue;
+    for (int axis = 0; axis < 3; axis++) {
+     double a = number(from, axis);
+     double b = number(to, axis);
+     min[axis] = Math.min(min[axis], Math.min(a, b));
+     max[axis] = Math.max(max[axis], Math.max(a, b));
+    }
+   }
+   for (int axis = 0; axis < 3; axis++) {
+    if (!Double.isFinite(min[axis]) || !Double.isFinite(max[axis])) {
+     min[axis] = 0;
+     max[axis] = 16;
+    }
+   }
+   return new GeometryTransform((min[0] + max[0]) / 2.0,
+       (min[1] + max[1]) / 2.0, (min[2] + max[2]) / 2.0);
+  }
+
+  JsonArray position(JsonArray source) {
+   JsonArray output = new JsonArray();
+   if (source.size() < 3) return output;
+   double[] centers = {centerX, centerY, centerZ};
+   for (int axis = 0; axis < 3; axis++) {
+    output.add((number(source, axis) - centers[axis]) * GEOMETRY_SCALE + TARGET_CENTER);
+   }
+   return output;
+  }
+ }
+
+ private static JsonArray vector(double x, double y, double z) {
+  JsonArray array = new JsonArray();
+  array.add(x); array.add(y); array.add(z);
+  return array;
+ }
+ private static int dimension(JsonArray array, int index, String key, int fallback) {
+  return index < 0 || index >= array.size() || !array.get(index).isJsonObject()
+      ? fallback : Math.max(1, integer(array.get(index).getAsJsonObject(), key, fallback));
+ }
+ private static JsonArray arr(JsonObject object, String key) {
+  return object.has(key) && object.get(key).isJsonArray()
+      ? object.getAsJsonArray(key) : new JsonArray();
+ }
+ private static JsonObject obj(JsonObject object, String key) {
+  return object.has(key) && object.get(key).isJsonObject()
+      ? object.getAsJsonObject(key) : new JsonObject();
+ }
+ private static String str(JsonObject object, String key, String fallback) {
+  return object.has(key) && object.get(key).isJsonPrimitive()
+      ? object.get(key).getAsString() : fallback;
+ }
+ private static int integer(JsonObject object, String key, int fallback) {
+  try { return object.has(key) ? object.get(key).getAsInt() : fallback; }
+  catch (RuntimeException ignored) { return fallback; }
+ }
+ private static double number(JsonArray array, int index) {
+  try { return index < array.size() ? array.get(index).getAsDouble() : 0; }
+  catch (RuntimeException ignored) { return 0; }
+ }
 }
