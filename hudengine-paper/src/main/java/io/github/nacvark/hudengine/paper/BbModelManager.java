@@ -8,40 +8,49 @@ import java.util.*;
 /** Discovers and parses native Blockbench projects; rendering comes in the runtime stage. */
 final class BbModelManager implements CommandExecutor,TabCompleter {
  private final HudEnginePlugin plugin; private final ItemModelManager itemModels; private final Path directory;
+ private final List<Path> scanDirectories;
  private final Map<String,BbModelData> models=new LinkedHashMap<>();
  private int discoveredFiles,failedFiles;
  BbModelManager(HudEnginePlugin plugin,ItemModelManager itemModels){
   this.plugin=plugin;this.itemModels=itemModels;
-  // Always resolve from Bukkit's real plugin data folder; nested model folders are supported.
-  directory=plugin.getDataFolder().toPath().toAbsolutePath().normalize().resolve("models");
+  Path data=plugin.getDataFolder().toPath().toAbsolutePath().normalize();
+  // Support both the dedicated model folder and BBModels stored beside resource-pack assets.
+  directory=data.resolve("models");
+  scanDirectories=List.of(directory,data.resolve("item-model-assets/assets/gamelife/models"));
  }
  void reload(){
   models.clear();discoveredFiles=0;failedFiles=0;
-  try{
-   Files.createDirectories(directory);
-   List<Path> files;
-   try(var walk=Files.walk(directory)){
-    files=walk.filter(p->!Files.isSymbolicLink(p))
-     .filter(p->Files.isRegularFile(p,LinkOption.NOFOLLOW_LINKS))
-     .filter(p->p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".bbmodel"))
-     .sorted().toList();
-   }
-   discoveredFiles=files.size();
-   plugin.getLogger().info("Scanning BBModel directory: "+directory+" ("+discoveredFiles+" file(s))");
-   for(Path file:files){
-    String id=directory.relativize(file).toString().replace('\\','/');
-    id=id.substring(0,id.length()-".bbmodel".length());
-    try{
-     BbModelData model=BbModelParser.parse(file);models.put(id,model);
-     plugin.getLogger().info("Loaded BBModel '"+id+"' ("+model.elements().size()+" cubes, "+model.bones().size()+" root bones, "+model.animations().size()+" animations)");
-    }catch(Exception ex){
-     failedFiles++;plugin.getLogger().log(java.util.logging.Level.WARNING,"Failed to parse BBModel '"+id+"' at "+file+": "+ex.getMessage(),ex);
+  Map<String,Path> filesById=new TreeMap<>();
+  for(Path root:scanDirectories){
+   try{
+    Files.createDirectories(root);
+    try(var walk=Files.walk(root)){
+     walk.filter(p->!Files.isSymbolicLink(p))
+      .filter(p->Files.isRegularFile(p,LinkOption.NOFOLLOW_LINKS))
+      .filter(p->p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".bbmodel"))
+      .sorted().forEach(file->{
+       String id=root.relativize(file).toString().replace('\\','/');
+       id=id.substring(0,id.length()-".bbmodel".length());
+       Path previous=filesById.putIfAbsent(id,file);
+       if(previous!=null)plugin.getLogger().warning("Duplicate BBModel id '"+id+"': using "+previous+"; ignored "+file);
+      });
     }
+   }catch(IOException|SecurityException ex){
+    plugin.getLogger().log(java.util.logging.Level.SEVERE,"Cannot scan BBModel directory: "+root,ex);
    }
-   if(discoveredFiles==0)plugin.getLogger().warning("No .bbmodel files found. Put files in "+directory+"; subfolders such as models/bbmodel are supported.");
-  }catch(IOException|SecurityException ex){
-   plugin.getLogger().log(java.util.logging.Level.SEVERE,"Cannot scan BBModel directory: "+directory,ex);
   }
+  discoveredFiles=filesById.size();
+  plugin.getLogger().info("Scanning BBModel directories: "+scanDirectories+" ("+discoveredFiles+" unique file(s))");
+  for(var entry:filesById.entrySet()){
+   String id=entry.getKey();Path file=entry.getValue();
+   try{
+    BbModelData model=BbModelParser.parse(file);models.put(id,model);
+    plugin.getLogger().info("Loaded BBModel '"+id+"' from "+file+" ("+model.elements().size()+" cubes, "+model.bones().size()+" root bones, "+model.animations().size()+" animations)");
+   }catch(Exception ex){
+    failedFiles++;plugin.getLogger().log(java.util.logging.Level.WARNING,"Failed to parse BBModel '"+id+"' at "+file+": "+ex.getMessage(),ex);
+   }
+  }
+  if(discoveredFiles==0)plugin.getLogger().warning("No .bbmodel files found. Checked: "+scanDirectories);
   plugin.getLogger().info("BBModel scan complete: "+models.size()+"/"+discoveredFiles+" loaded; "+failedFiles+" failed.");
  }
  int count(){return models.size();} int discoveredCount(){return discoveredFiles;} int failedCount(){return failedFiles;} Path directory(){return directory;}
@@ -51,7 +60,7 @@ final class BbModelManager implements CommandExecutor,TabCompleter {
   if(sub.equals("reload")){plugin.reloadModelsAndPublish().forEach(s::sendMessage);return true;}
   if(sub.equals("list")){
    if(models.isEmpty()){
-    s.sendMessage(Component.text("Chưa nạp được BBModel. Thư mục đang quét: "+directory));
+    s.sendMessage(Component.text("Chưa nạp được BBModel. Thư mục đã kiểm tra: "+scanDirectories));
     s.sendMessage(Component.text("Tìm thấy "+discoveredFiles+" file .bbmodel; lỗi parse: "+failedFiles+". Kiểm tra console để xem nguyên nhân."));
    }else{
     s.sendMessage(Component.text("Blockbench Models ("+models.size()+"):"));
