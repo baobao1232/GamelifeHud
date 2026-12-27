@@ -290,21 +290,25 @@ final class ItemModelManager implements Listener {
         if (clicked == null || clicked.getType().isAir() || event.getRawSlot() >= event.getView().getTopInventory().getSize()) return;
         ItemMeta meta = clicked.getItemMeta();
         if (meta == null || meta.displayName() == null) return;
-        String id = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(meta.displayName()).trim();
+        String id = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                .serialize(meta.displayName()).replaceAll("(?i)§[0-9A-FK-ORX]", "").trim();
         if (id.startsWith("Category: ")) {
             open(player, id.substring("Category: ".length()).toLowerCase(Locale.ROOT));
             return;
         }
         ModelEntry entry = entries.get(id);
         if (entry == null) return;
+        // Create the actual test item using the registered item_model component.
         ItemStack test = new ItemStack(entry.material());
         ItemMeta testMeta = test.getItemMeta();
         testMeta.setItemModel(entry.itemModel());
         testMeta.displayName(Component.text(entry.id()));
         test.setItemMeta(testMeta);
+
         Map<Integer, ItemStack> leftovers = player.getInventory().addItem(test);
-        leftovers.values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
-        player.sendMessage(Component.text("Đã nhận vật phẩm thử: " + entry.id()));
+        leftovers.values().forEach(item ->
+                player.getWorld().dropItemNaturally(player.getLocation(), item));
+        player.sendMessage(Component.text("Đã nhận vật phẩm: " + entry.id()));
     }
 
     @EventHandler
