@@ -98,7 +98,7 @@ public final class HudEnginePlugin extends JavaPlugin {
         try { canvasUI.start(); } catch(java.io.IOException ex) { getLogger().log(java.util.logging.Level.SEVERE,"Canvas UI startup failed",ex); return; }
         itemModels = new ItemModelManager(this);
         itemModels.start();
-        bbModels = new BbModelManager(this);
+        bbModels = new BbModelManager(this, itemModels);
         bbModels.reload();
         var glmodelCommand = getCommand("glmodel");
         if (glmodelCommand != null) {
