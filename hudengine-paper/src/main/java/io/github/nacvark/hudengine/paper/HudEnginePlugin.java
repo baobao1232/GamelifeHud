@@ -343,6 +343,43 @@ public final class HudEnginePlugin extends JavaPlugin {
         }
     }
 
+    /**
+     * Reloads model registries, rebuilds the complete resource pack, and republishes it.
+     * In HOST mode this immediately serves the new archive and requests it from every online player.
+     */
+    List<Component> reloadModelsAndPublish() {
+        try {
+            itemModels.reload();
+            if (bbModels != null) bbModels.reload();
+
+            Compiled.Pack pack = compile();
+            if (service == null) {
+                startEngine(pack);
+            } else {
+                service.swap(pack, defaultHuds(pack));
+                applyMobBars();
+                if (delivery != null) {
+                    delivery.publish(lastPack);
+                } else {
+                    log.warn("Resource pack was rebuilt, but delivery is disabled (resource-pack.delivery: none).");
+                }
+                getServer().getPluginManager().callEvent(new HudsReloadedEvent(service.availableHuds()));
+            }
+
+            int jsonCount = itemModels.size();
+            int bbCount = bbModels == null ? 0 : bbModels.count();
+            if (delivery == null) {
+                return List.of(Component.text("Đã nạp " + jsonCount + " item model JSON và " + bbCount
+                        + " Blockbench model; đã build pack nhưng chưa gửi vì delivery đang tắt."));
+            }
+            return List.of(Component.text("Đã reload " + jsonCount + " item model JSON và " + bbCount
+                    + " Blockbench model; đã build lại resource pack và gửi cho người chơi online."));
+        } catch (Exception ex) {
+            getLogger().log(java.util.logging.Level.SEVERE, "Model/resource-pack reload failed", ex);
+            return List.of(Component.text("Reload model thất bại: " + ex.getMessage()));
+        }
+    }
+
     /** Publish without stopping the HTTP listener that serves the current request. */
     boolean publishStudio() {
         if(service==null||canvasUI==null||delivery==null)return false;
