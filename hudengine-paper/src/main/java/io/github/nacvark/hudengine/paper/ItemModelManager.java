@@ -128,6 +128,8 @@ final class ItemModelManager implements Listener {
         plugin.getLogger().info("Item models: auto-discovered " + discovered + " definition(s) from " + assets);
     }
 
+    int size() { return entries.size(); }
+
     boolean handle(CommandSender sender, String[] args) {
         if (args.length < 1 || !args[0].equalsIgnoreCase("models")) return false;
         if (!sender.hasPermission("gamelifehud.models")) {
