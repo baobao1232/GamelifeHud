@@ -58,11 +58,21 @@ final class BbModelPackExporter {
    Files.createDirectories(pngFile.getParent());
    Files.write(pngFile, png);
 
-   if (height > width && height % 12 == 0) {
+   int frameWidth = integer(texture, "uv_width", width);
+   int frameHeight = integer(texture, "uv_height", height);
+   if (frameWidth > 0 && frameHeight > 0 && height > frameHeight && height % frameHeight == 0) {
+    int frameCount = height / frameHeight;
     JsonObject animation = new JsonObject();
-    animation.addProperty("width", width);
-    animation.addProperty("height", height / 12);
-    animation.addProperty("frametime", 2);
+    animation.addProperty("width", frameWidth);
+    animation.addProperty("height", frameHeight);
+    animation.addProperty("frametime", Math.max(1, integer(texture, "frame_time", 1)));
+    if (bool(texture, "frame_interpolate", false)) animation.addProperty("interpolate", true);
+
+    String orderType = str(texture, "frame_order_type", "loop");
+    String customOrder = str(texture, "frame_order", "").trim();
+    JsonArray frames = animationFrames(frameCount, orderType, customOrder);
+    if (frames != null) animation.add("frames", frames);
+
     JsonObject mcmeta = new JsonObject();
     mcmeta.add("animation", animation);
     Files.writeString(pngFile.resolveSibling(name + ".png.mcmeta"), GSON.toJson(mcmeta));
@@ -106,8 +116,8 @@ final class BbModelPackExporter {
     JsonObject outFace = new JsonObject();
     JsonArray uv = arr(face, "uv");
     if (uv.size() == 4) {
-     int tw = dimension(textures, texture, "width", baseW);
-     int th = dimension(textures, texture, "height", baseH);
+     int tw = dimension(textures, texture, "uv_width", baseW);
+     int th = dimension(textures, texture, "uv_height", baseH);
      JsonArray scaled = new JsonArray();
      scaled.add(number(uv, 0) * 16.0 / tw);
      scaled.add(number(uv, 1) * 16.0 / th);
@@ -161,6 +171,27 @@ final class BbModelPackExporter {
   JsonObject item = new JsonObject();
   item.add("model", modelRef);
   Files.writeString(itemFile, GSON.toJson(item));
+ }
+
+ private static JsonArray animationFrames(int frameCount, String orderType, String customOrder) {
+  List<Integer> order = new ArrayList<>();
+  if (!customOrder.isBlank()) {
+   for (String token : customOrder.split("[,;\\s]+")) {
+    if (token.isBlank()) continue;
+    try {
+     int index = Integer.parseInt(token.trim());
+     if (index >= 0 && index < frameCount) order.add(index);
+    } catch (NumberFormatException ignored) {}
+   }
+  }
+  if (order.isEmpty() && "pingpong".equalsIgnoreCase(orderType) && frameCount > 2) {
+   for (int i = 0; i < frameCount; i++) order.add(i);
+   for (int i = frameCount - 2; i > 0; i--) order.add(i);
+  }
+  if (order.isEmpty()) return null;
+  JsonArray frames = new JsonArray();
+  for (int index : order) frames.add(index);
+  return frames;
  }
 
  private static double nearestVanillaAngle(double angle) {
@@ -229,6 +260,10 @@ final class BbModelPackExporter {
  private static String str(JsonObject object, String key, String fallback) {
   return object.has(key) && object.get(key).isJsonPrimitive()
       ? object.get(key).getAsString() : fallback;
+ }
+ private static boolean bool(JsonObject object, String key, boolean fallback) {
+  try { return object.has(key) ? object.get(key).getAsBoolean() : fallback; }
+  catch (RuntimeException ignored) { return fallback; }
  }
  private static int integer(JsonObject object, String key, int fallback) {
   try { return object.has(key) ? object.get(key).getAsInt() : fallback; }
