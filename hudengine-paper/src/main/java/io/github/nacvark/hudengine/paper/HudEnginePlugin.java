@@ -79,9 +79,12 @@ public final class HudEnginePlugin extends JavaPlugin {
         // The TTF rasteriser goes through AWT, which must not try to reach a display on a server.
         System.setProperty("java.awt.headless", "true");
         try {
-            Files.createDirectories(dataFolder().resolve("item-model-assets").resolve("assets"));
+            Path itemAssets = dataFolder().resolve("item-model-assets").resolve("assets").resolve("gamelife");
+            Files.createDirectories(itemAssets.resolve("items"));
+            Files.createDirectories(itemAssets.resolve("models"));
+            Files.createDirectories(itemAssets.resolve("textures"));
         } catch (IOException ex) {
-            getLogger().log(java.util.logging.Level.WARNING, "Could not create item-model-assets folder", ex);
+            getLogger().log(java.util.logging.Level.WARNING, "Could not create item-model asset folders", ex);
         }
 
         if (getConfig().getBoolean("starter-hud", true)) {
