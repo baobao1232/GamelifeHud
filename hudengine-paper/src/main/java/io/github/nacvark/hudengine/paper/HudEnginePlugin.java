@@ -358,8 +358,10 @@ public final class HudEnginePlugin extends JavaPlugin {
             } else {
                 service.swap(pack, defaultHuds(pack));
                 applyMobBars();
-                if (delivery != null) {
+                if (delivery != null && delivery.servesLocalPack()) {
                     delivery.publish(lastPack);
+                } else if (delivery != null) {
+                    log.warn("Resource pack rebuilt, but resource-pack.delivery is URL; update the externally hosted ZIP before sending it to players.");
                 } else {
                     log.warn("Resource pack was rebuilt, but delivery is disabled (resource-pack.delivery: none).");
                 }
@@ -370,7 +372,11 @@ public final class HudEnginePlugin extends JavaPlugin {
             int bbCount = bbModels == null ? 0 : bbModels.count();
             if (delivery == null) {
                 return List.of(Component.text("Đã nạp " + jsonCount + " item model JSON và " + bbCount
-                        + " Blockbench model; đã build pack nhưng chưa gửi vì delivery đang tắt."));
+                        + " Blockbench model; đã build pack nhưng delivery đang tắt."));
+            }
+            if (!delivery.servesLocalPack()) {
+                return List.of(Component.text("Đã build lại pack với " + jsonCount + " item model JSON và "
+                        + bbCount + " Blockbench model. Delivery đang dùng URL ngoài: cần cập nhật ZIP trên host đó rồi mới gửi cho player."));
             }
             return List.of(Component.text("Đã reload " + jsonCount + " item model JSON và " + bbCount
                     + " Blockbench model; đã build lại resource pack và gửi cho người chơi online."));
