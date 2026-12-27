@@ -54,7 +54,7 @@ final class BbModelPackExporter {
     throw new IOException("Invalid embedded texture: " + name, ex);
    }
 
-   Path pngFile = assets.resolve("textures").resolve(safeId).resolve(name + ".png");
+   Path pngFile = assets.resolve("textures").resolve("item").resolve(safeId).resolve(name + ".png");
    Files.createDirectories(pngFile.getParent());
    Files.write(pngFile, png);
 
@@ -67,7 +67,7 @@ final class BbModelPackExporter {
     mcmeta.add("animation", animation);
     Files.writeString(pngFile.resolveSibling(name + ".png.mcmeta"), GSON.toJson(mcmeta));
    }
-   textureRefs.put(i, "gamelife:" + safeId + "/" + name);
+   textureRefs.put(i, "gamelife:item/" + safeId + "/" + name);
   }
 
   JsonObject model = new JsonObject();

@@ -1,5 +1,9 @@
 package io.github.nacvark.hudengine.paper;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
 import io.github.nacvark.hudengine.api.HudEngine;
 import com.gamelife.healthbar.HealthBarService;
 import com.gamelife.shop.ShopService;
@@ -17,6 +21,7 @@ import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.io.IOException;
@@ -526,11 +531,12 @@ public final class HudEnginePlugin extends JavaPlugin {
                         skipped++;
                         continue;
                     }
-                    output.putNextEntry(new ZipEntry(name));
-                    try (InputStream input = Files.newInputStream(file)) {
-                        int read;
-                        while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+                    byte[] assetBytes = Files.readAllBytes(file);
+                    if (relative.contains("/models/") && name.endsWith(".json")) {
+                        assetBytes = addMissingParticleTexture(assetBytes, name);
                     }
+                    output.putNextEntry(new ZipEntry(name));
+                    output.write(assetBytes);
                     output.closeEntry();
                     added++;
                 }
@@ -541,6 +547,35 @@ public final class HudEnginePlugin extends JavaPlugin {
         }
         log.info("Item model assets: imported " + added + " file(s), skipped " + skipped
                 + " file(s) from " + inputRoot);
+    }
+
+    /**
+     * Older hand-authored item models sometimes reference #particle without declaring it.
+     * Use the first concrete texture as a safe particle fallback so the model still loads.
+     */
+    private byte[] addMissingParticleTexture(byte[] bytes, String packPath) {
+        try {
+            JsonElement parsed = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8));
+            if (!parsed.isJsonObject()) return bytes;
+            JsonObject model = parsed.getAsJsonObject();
+            if (!model.has("textures") || !model.get("textures").isJsonObject()) return bytes;
+            JsonObject textures = model.getAsJsonObject("textures");
+            if (textures.has("particle")) return bytes;
+            for (var entry : textures.entrySet()) {
+                JsonElement value = entry.getValue();
+                if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
+                    String reference = value.getAsString();
+                    if (!reference.isBlank() && !reference.startsWith("#")) {
+                        textures.addProperty("particle", reference);
+                        return new com.google.gson.GsonBuilder().setPrettyPrinting().create()
+                                .toJson(model).getBytes(StandardCharsets.UTF_8);
+                    }
+                }
+            }
+        } catch (RuntimeException ex) {
+            log.warn("Could not add particle texture fallback to " + packPath + ": " + ex.getMessage());
+        }
+        return bytes;
     }
 
     /**
