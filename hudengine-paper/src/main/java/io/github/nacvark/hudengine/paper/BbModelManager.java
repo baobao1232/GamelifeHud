@@ -45,6 +45,8 @@ final class BbModelManager implements CommandExecutor,TabCompleter {
    String id=entry.getKey();Path file=entry.getValue();
    try{
     BbModelData model=BbModelParser.parse(file);models.put(id,model);
+    try { BbModelPackExporter.export(plugin.getDataFolder().toPath(), id, file); }
+    catch (Exception exportError) { plugin.getLogger().log(java.util.logging.Level.WARNING, "Could not export BBModel '" + id + "' to item assets: " + exportError.getMessage(), exportError); }
     plugin.getLogger().info("Loaded BBModel '"+id+"' from "+file+" ("+model.elements().size()+" cubes, "+model.bones().size()+" root bones, "+model.animations().size()+" animations)");
    }catch(Exception ex){
     failedFiles++;plugin.getLogger().log(java.util.logging.Level.WARNING,"Failed to parse BBModel '"+id+"' at "+file+": "+ex.getMessage(),ex);

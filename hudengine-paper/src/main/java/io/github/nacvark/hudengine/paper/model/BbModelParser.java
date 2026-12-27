@@ -10,7 +10,7 @@ public final class BbModelParser {
  private BbModelParser() {}
  public static BbModelData parse(Path file)throws IOException{try(Reader r=Files.newBufferedReader(file)){return parse(JsonParser.parseReader(r).getAsJsonObject());}}
  public static BbModelData parse(JsonObject root){
-  String name=str(root,"name","unnamed");int tw=integer(root,"texture_width",16),th=integer(root,"texture_height",16);
+  String name=str(root,"name","unnamed");JsonObject resolution=obj(root,"resolution");int tw=integer(root,"texture_width",integer(resolution,"width",16)),th=integer(root,"texture_height",integer(resolution,"height",16));
   List<BbModelData.Element> elements=new ArrayList<>();
   for(JsonElement v:arr(root,"elements"))if(v.isJsonObject()){JsonObject e=v.getAsJsonObject();elements.add(new BbModelData.Element(str(e,"uuid",""),str(e,"name","cube"),vec(e.getAsJsonArray("from")),vec(e.getAsJsonArray("to")),vec(e.getAsJsonArray("origin")),vec(e.getAsJsonArray("rotation")),e.has("faces")&&e.get("faces").isJsonObject()?e.getAsJsonObject("faces").deepCopy():new JsonObject()));}
   List<BbModelData.Bone>bones=new ArrayList<>();for(JsonElement n:arr(root,"outliner")){BbModelData.Bone b=bone(n);if(b!=null)bones.add(b);}
