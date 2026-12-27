@@ -370,16 +370,20 @@ public final class HudEnginePlugin extends JavaPlugin {
 
             int jsonCount = itemModels.size();
             int bbCount = bbModels == null ? 0 : bbModels.count();
+            int bbFound = bbModels == null ? 0 : bbModels.discoveredCount();
+            int bbFailed = bbModels == null ? 0 : bbModels.failedCount();
+            String bbStatus = bbCount + "/" + bbFound + " BBModel (" + bbFailed + " lỗi; folder: "
+                    + (bbModels == null ? dataFolder().resolve("models") : bbModels.directory()) + ")";
             if (delivery == null) {
-                return List.of(Component.text("Đã nạp " + jsonCount + " item model JSON và " + bbCount
-                        + " Blockbench model; đã build pack nhưng delivery đang tắt."));
+                return List.of(Component.text("Đã nạp " + jsonCount + " item model JSON và " + bbStatus
+                        + "; đã build pack nhưng delivery đang tắt."));
             }
             if (!delivery.servesLocalPack()) {
                 return List.of(Component.text("Đã build lại pack với " + jsonCount + " item model JSON và "
-                        + bbCount + " Blockbench model. Delivery đang dùng URL ngoài: cần cập nhật ZIP trên host đó rồi mới gửi cho player."));
+                        + bbStatus + ". Delivery đang dùng URL ngoài: cần cập nhật ZIP trên host đó rồi mới gửi cho player."));
             }
-            return List.of(Component.text("Đã reload " + jsonCount + " item model JSON và " + bbCount
-                    + " Blockbench model; đã build lại resource pack và gửi cho người chơi online."));
+            return List.of(Component.text("Đã reload " + jsonCount + " item model JSON và " + bbStatus
+                    + "; đã build lại resource pack và gửi cho người chơi online."));
         } catch (Exception ex) {
             getLogger().log(java.util.logging.Level.SEVERE, "Model/resource-pack reload failed", ex);
             return List.of(Component.text("Reload model thất bại: " + ex.getMessage()));
