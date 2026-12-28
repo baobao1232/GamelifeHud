@@ -207,8 +207,6 @@ final class BbModelPackExporter {
  }
  private static JsonArray localPosition(JsonArray src,JsonArray pivot){JsonArray out=new JsonArray();if(src.size()<3||pivot.size()<3)return out;for(int i=0;i<3;i++)out.add((number(src,i)-number(pivot,i))*GEOMETRY_SCALE+8.0);return out;}
 
- }
-
  private static JsonArray animationFrames(int frameCount, String orderType, String customOrder) {
   List<Integer> order = new ArrayList<>();
   if (!customOrder.isBlank()) {
